@@ -52,6 +52,11 @@
   taken − 50 per block left over (never below 0), added to the quiz score (`ULD_*` values at the
   top of that part of the script). Its leaderboard (with load time) is saved in the browser
   (localStorage), so it is shared only by people playing on the same device.
+- `wms-scanner.html`: "WMS Scanner", a single-file phone app (Android Chrome) for practising
+  receiving and putaway with the camera barcode scanner. 5 teams, 3 order lines each (one planned
+  error line per team), scored out of 100. No internet or database: all data is written into the
+  file and progress is saved only on that phone (localStorage). Kept in the main folder, one file
+  so it can be pasted into other platforms. Installable to the home screen.
 
 Update this section as files are added.
 
