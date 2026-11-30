@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beer Game – Supply Chain Game</title>
+<!--
+  BEER GAME – a classroom game about the bullwhip effect.
+  Four businesses pass beer down a chain: Factory → Distributor → Wholesaler → Retailer → shoppers.
+  Each student runs one business in a team of 4 and only sees their own orders.
+
+  HOW IT WORKS (same setup as Stock Up!):
+   - The lecturer presses "Start a game" and gets a 4-letter code.
+   - Students type the code and their name, then pick a team and a business. No accounts.
+   - Each team plays at its own pace. A week moves on by itself once all 4 players have ordered.
+
+  ONE-TIME FIREBASE SETUP (project "beer-game-data"):
+   In the Firebase console, open Build > Realtime Database > Rules. Keep the rules that are already there
+   (the older sign-in Beer Game uses them) and add this line inside "rules", then click Publish:
+        "games": { ".read": true, ".write": true },
+  Without Firebase, only "Practice alone" works.
+-->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --blue:#1d5bd6; --navy:#0b2f6b; --sky:#eaf1ff; --pale:#cfe0ff; --line:#cfdcf5; --white:#fff;
+    --text:#13254a; --muted:#5a6b8c; --good:#1d7f4e; --bad:#c0392b; --warn:#b06a00;
+    --s-retailer:#1d5bd6; --s-wholesaler:#e0663a; --s-distributor:#1a9e6e; --s-factory:#c98a00;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--sky);color:var(--text);font-size:16px;line-height:1.45}
+  header{background:var(--navy);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  header h1{font-size:20px;margin:0}
+  header .tag{font-size:12px;background:rgba(255,255,255,.15);padding:3px 8px;border-radius:20px}
+  main{max-width:760px;margin:0 auto;padding:14px}
+  main.wide{max-width:1100px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(11,47,107,.06)}
+  .card h2{font-size:17px;margin:0 0 10px;color:var(--navy)}
+  .card h3{font-size:15px;margin:12px 0 6px;color:var(--navy)}
+  .card p{margin:6px 0}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:2px solid var(--blue);background:var(--blue);color:#fff;padding:12px 16px;font-weight:600;min-height:44px}
+  button.ghost{background:#fff;color:var(--blue)}
+  button.small{padding:6px 12px;font-size:14px;min-height:36px}
+  button.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.big{width:100%;font-size:18px;padding:16px}
+  input[type=text],input[type=number],select{font:inherit;padding:12px;border:2px solid var(--line);border-radius:10px;width:100%;color:var(--text);background:#fff;min-height:48px}
+  input:focus,select:focus{outline:none;border-color:var(--blue)}
+  :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+  label{font-weight:600;display:block;margin:8px 0 4px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .grow{flex:1}
+  .gap{height:12px}
+  .muted{color:var(--muted);font-size:14px}
+  .good{color:var(--good)} .bad{color:var(--bad)}
+  .center{text-align:center}
+  .hidden{display:none!important}
+  .code{font-size:56px;letter-spacing:10px;font-weight:800;color:var(--blue);text-align:center;margin:6px 0}
+  .notice{padding:10px 12px;border-radius:10px;margin:10px 0;font-size:14px}
+  .notice.red{background:#fde3e0;color:var(--bad)}
+  .notice.yellow{background:#fff3d6;color:var(--warn)}
+  .notice.blue{background:#dbe7ff;color:var(--navy)}
+  .notice.green{background:#dcf3e6;color:var(--good)}
+  .status{margin:0 0 14px}
+  .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700;background:#dbe7ff;color:var(--blue)}
+  .pill.green{background:#dcf3e6;color:var(--good)}
+  .pill.grey{background:#eef0f4;color:var(--muted)}
+  details summary{cursor:pointer;font-weight:700;color:var(--navy);padding:4px 0}
+  details ul{margin:8px 0 0;padding-left:20px} details li+li{margin-top:6px}
+  .choice{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .choice button{background:#fff;color:var(--text);border:2px solid var(--line);font-weight:500;padding:10px 6px}
+  .choice button.on{border-color:var(--blue);background:#e3ecff;font-weight:700}
+
+  /* top bar while playing */
+  .topbar{display:grid;grid-template-columns:1.4fr .8fr 1fr 1.2fr;gap:6px;background:var(--navy);color:#fff;border-radius:14px;padding:10px;margin-bottom:14px}
+  .topbar div{display:flex;flex-direction:column;min-width:0}
+  .topbar span{font-size:11px;opacity:.75}
+  .topbar b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clock{font-weight:800;color:var(--navy);font-size:14px}
+  .clock.big{background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px 12px;text-align:center;font-size:18px;margin-bottom:14px}
+  .clock.urgent{color:var(--bad);border-color:#f0a39a}
+
+  /* supply chain strip */
+  .chainbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 10px 10px;margin:0 0 14px}
+  .chain{display:grid;grid-template-columns:repeat(5,1fr);margin:0;padding:0;list-style:none}
+  .node{position:relative;display:grid;justify-items:center;gap:6px;min-width:0;text-align:center;font-size:11px}
+  .node:not(:last-child)::after{content:"";position:absolute;top:22px;left:calc(50% + 26px);right:calc(-50% + 26px);border-top:3px dashed var(--pale)}
+  .nicon{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:var(--navy);color:#fff}
+  .nicon svg{width:26px;height:26px}
+  .node b{font-weight:600} .node b small{display:block;font-size:inherit}
+  .node.you .nicon{background:var(--blue);outline:3px solid var(--pale);outline-offset:2px}
+  .node.you b{font-weight:800;color:var(--blue)}
+  .node.end .nicon{background:#fff;color:var(--navy);border:2px dashed var(--line)}
+  .flow{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:13px;color:var(--muted)}
+  @media (min-width:600px){
+    .node{font-size:14px} .nicon{width:56px;height:56px} .nicon svg{width:32px;height:32px}
+    .node:not(:last-child)::after{top:28px;left:calc(50% + 34px);right:calc(-50% + 34px)}
+  }
+
+  /* weekly numbers with pictures */
+  .numbers{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 6px}
+  @media (min-width:600px){ .numbers{grid-template-columns:repeat(3,1fr)} }
+  .numbers div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .numbers dt{font-size:14px;font-weight:700;color:var(--navy)}
+  .numbers dd{margin:0}
+  .numbers .num{font-size:24px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
+  .numbers .hint{font-size:13px;color:var(--muted)}
+  .pic{display:block;width:100%;max-width:120px;height:77px;fill:none;stroke:var(--navy);stroke-width:2;stroke-linejoin:round;margin:4px 0 2px}
+  .pic .fill{fill:var(--pale)} .pic .paper{fill:#fff} .pic .wheel{fill:#fff} .pic .floor{stroke:var(--muted)}
+  .pic text{fill:var(--navy);stroke:none;text-anchor:middle;font-family:inherit}
+  .pic .po-head{font-size:11px;font-weight:800;letter-spacing:.08em}
+  .pic .po-qty{font-size:22px;font-weight:800} .pic .po-unit{font-size:9px}
+  .sronly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .pickey{font-size:13px;color:var(--muted);margin:4px 0 14px}
+
+  .stepper{display:flex;gap:6px;align-items:center}
+  .stepper input{text-align:center;font-size:24px;font-weight:700}
+  .stepper button{min-width:56px;font-size:22px;padding:8px}
+
+  /* tables */
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+  th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:13px}
+  table.board td:nth-child(2),table.board th:nth-child(2){text-align:left;white-space:normal;min-width:170px}
+  tr.me td{background:#e3ecff;font-weight:700}
+
+  /* lobby and seat picker */
+  .roles{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+  @media (min-width:600px){ .roles.two{grid-template-columns:1fr 1fr} }
+  .rolecard{display:flex;justify-content:space-between;align-items:center;gap:10px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff}
+  .rolecard.mine{border-color:var(--blue);background:#e3ecff}
+  .rolecard h3{margin:0;font-size:16px;color:var(--navy)}
+  .rolecard p{margin:2px 0 0}
+
+  /* lecturer board */
+  .joinBox{background:var(--navy);color:#fff;border-radius:12px;padding:8px 16px;text-align:center}
+  .joinBox span{font-size:13px;opacity:.9}
+  .code.small{font-size:40px;letter-spacing:8px;color:#fff;margin:0}
+  .teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:14px}
+  .tcard{background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px}
+  .tcard.playing{border-color:var(--blue)}
+  .tcard.done{background:#f1fbf5;border-color:#9fd8b8}
+  .thead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .thead h3{margin:0;font-size:17px;color:var(--navy)}
+  .seats{list-style:none;margin:8px 0;padding:0}
+  .seats li{display:grid;grid-template-columns:6.2rem 1fr auto;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--line);padding:4px 0}
+  .seats li:last-child{border-bottom:0}
+  .srole{font-size:13px;color:var(--muted)}
+  .sname{overflow-wrap:anywhere}
+  .sstats{display:block;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .sbtns{display:flex;gap:4px}
+  .x{width:40px;height:40px;min-height:40px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--muted);font-size:16px}
+  .x:hover{border-color:var(--blue);color:var(--blue)}
+  .names{display:flex;flex-wrap:wrap;gap:6px}
+  .names span{background:var(--sky);border:1px solid var(--line);padding:4px 10px;border-radius:20px;font-size:14px}
+
+  /* results */
+  .scorecard{text-align:center}
+  .eyebrow{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
+  .total{font-size:18px;font-weight:600;margin:6px 0}
+  .total span{display:block;font-size:46px;font-weight:900;line-height:1.1;color:var(--blue);font-variant-numeric:tabular-nums}
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px;text-align:center}
+  @media (min-width:700px){ .grid2.four{grid-template-columns:repeat(4,1fr)} }
+  .grid2 div{background:var(--sky);border-radius:12px;padding:10px;margin:0}
+  .grid2 div.mine{outline:3px solid var(--blue)}
+  .grid2 dt{font-size:13px;color:var(--muted)}
+  .grid2 dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+  .grid2 dd.cost{font-size:20px;color:var(--navy)}
+  .grid2 dd.hint{font-size:12px;font-weight:400;color:var(--muted)}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:8px 0}
+  .key::before{content:"";display:inline-block;width:16px;height:0;margin-right:6px;vertical-align:middle;border-top:3px solid var(--c)}
+  .key.demand::before{border-top:2px dashed var(--muted)}
+  .chart{position:relative;min-width:0}
+  .chart svg{display:block;max-width:100%}
+  .chart .grid{stroke:var(--line)}
+  .chart .axis{fill:var(--muted);font-size:12px}
+  .chart .line{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+  .chart .demandline{stroke:var(--muted);stroke-dasharray:5,4}
+  .chart .cross{stroke:var(--muted);stroke-width:1}
+  .tip{position:absolute;display:grid;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;pointer-events:none;white-space:nowrap;box-shadow:0 2px 8px rgba(11,47,107,.15)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🍺 Beer Game</h1>
+  <span class="tag" id="modeTag"></span>
+</header>
+<main id="main">
+  <div id="status" class="status hidden" role="status" aria-live="polite"></div>
+  <div id="app"></div>
+</main>
+
+<script>
+/* ======================= SETTINGS ======================= */
+// Firebase project "beer-game-data" (Singapore). See the note at the top of this file for the rules to paste.
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAT2R4BICn7lJlw9p5tBo4oIBIeu8VlwHY",
+  databaseURL: "https://beer-game-data-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "beer-game-data"
+};
+
+const DEFAULT_WEEKS = 20;
+const START_STOCK = 12;   // cases each business starts with
+const START_FLOW = 4;     // cases a week moving through the chain when the game starts
+const STOCK_COST = 1;     // $ per case in stock, per week
+const OWED_COST = 2;      // $ per case owed but not yet delivered, per week
+const MAX_TEAMS = 15;
+
+// Closest to the shoppers first. Beer flows down this list; orders flow up it.
+const ROLES = [
+  {key: "retailer", name: "Retailer", plural: "Retailers", desc: "The shop. Sells beer to shoppers."},
+  {key: "wholesaler", name: "Wholesaler", plural: "Wholesalers", desc: "Supplies the Retailer."},
+  {key: "distributor", name: "Distributor", plural: "Distributors", desc: "Supplies the Wholesaler."},
+  {key: "factory", name: "Factory", plural: "Factories", desc: "Brews the beer. Brewing takes 2 weeks."}
+];
+
+// Line icons (32×32)
+const ICONS = {
+  factory: '<path d="M4 28V14l7 4v-4l7 4v-4l7 4V5h3v23z"/><path d="M9 23h3M15 23h3M21 23h3"/>',
+  distributor: '<path d="M3 8h16v14H3zM19 13h6l4 5v4H19z"/><circle cx="9" cy="24" r="2.5"/><circle cx="24" cy="24" r="2.5"/>',
+  wholesaler: '<path d="M3 12 16 5l13 7v16H3z"/><path d="M8 28V16h16v12M8 20h16M8 24h16"/>',
+  retailer: '<path d="M5 13v15h22V13M3 13l3-8h20l3 8z"/><path d="M13 28v-8h6v8"/>',
+  shoppers: '<circle cx="11" cy="11" r="4"/><circle cx="22" cy="12" r="3"/><path d="M3 27c0-5 4-8 8-8s8 3 8 8M18 21c4-1 9 1 10 6"/>'
+};
+const icon = name => '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+
+/* ======================= HELPERS ======================= */
+const $ = s => document.querySelector(s);
+const app = $("#app");
+const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const money = n => "$" + Number(n || 0).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const roleIndex = k => ROLES.findIndex(r => r.key === k);
+const roleName = k => ROLES[roleIndex(k)].name;
+function makeId(){ return "p" + Math.random().toString(36).slice(2, 10); }
+function makeCode(){ const L = "ABCDEFGHJKMNPQRSTUVWXYZ"; let s = ""; for (let i = 0; i < 4; i++) s += L[Math.floor(Math.random() * L.length)]; return s; }
+function status(msg, kind){
+  const el = $("#status");
+  el.textContent = msg || "";
+  el.className = msg ? "status notice " + (kind || "blue") : "status hidden";
+}
+const Keep = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k, v){ try { localStorage.setItem(k, v); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+// Each phone/browser gets its own secret key, so only the phone that joined with a name can use it.
+function deviceKey(){ let k = Keep.get("beer-device"); if (!k) { k = "d" + Math.random().toString(36).slice(2) + Date.now().toString(36); Keep.set("beer-device", k); } return k; }
+const joinAddress = () => (location.host ? location.host + location.pathname : location.pathname.split("/").pop());
+
+/* ======================= PICTURES ======================= */
+// A picture shows a range, not an exact count: 1 crate = 1–10 cases, 2 = 11–20, 3 = 21–40, 4 = 41–80, 5 = 81 or more.
+const CRATE_STEPS = [10, 20, 40, 80];
+const COIN_STEPS = [50, 150, 400, 1000];
+function level(n, steps){ if (n <= 0) return 0; for (let i = 0; i < steps.length; i++) if (n <= steps[i]) return i + 1; return steps.length + 1; }
+const svgPic = (body, label) => '<svg class="pic" viewBox="0 0 100 64" role="img" aria-label="' + esc(label) + '">' + body + "</svg>";
+function crate(x, y, w, h, empty){
+  const style = empty ? 'fill="none" stroke-dasharray="4 3"' : 'class="fill"';
+  const slats = empty ? "" : '<path d="M' + (x + w / 3) + " " + y + "v" + h + "M" + (x + 2 * w / 3) + " " + y + "v" + h + '"/>';
+  return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="2" ' + style + "/>" + slats;
+}
+const PILE = [[36, 40], [5, 40], [67, 40], [20, 17], [52, 17]];
+function pile(n, empty, label){
+  const k = level(n, CRATE_STEPS); let body = '<path class="floor" d="M2 63h96"/>';
+  if (k === 2) body += crate(20, 40, 28, 22, empty) + crate(52, 40, 28, 22, empty);
+  else for (let i = 0; i < k; i++) body += crate(PILE[i][0], PILE[i][1], 28, 22, empty);
+  return svgPic(body, label);
+}
+function truck(n, label){
+  const k = level(n, CRATE_STEPS), slots = [[7, 33], [26, 33], [45, 33], [16, 16], [35, 16]]; let body = "";
+  for (let i = 0; i < k; i++) body += crate(slots[i][0], slots[i][1], 17, 16, false);
+  body += '<path d="M3 51V10h63v41z" fill="none"/><path d="M66 22h19l12 14v15H66z" fill="none"/><path d="M71 27h12l7 9H71z" fill="none"/>' +
+    '<circle cx="17" cy="55" r="6" class="wheel"/><circle cx="52" cy="55" r="6" class="wheel"/><circle cx="84" cy="55" r="6" class="wheel"/>';
+  return svgPic(body, label);
+}
+function coins(dollars, label){
+  const k = level(dollars, COIN_STEPS); let body = '<path class="floor" d="M16 63h68"/>';
+  for (let i = 0; i < k; i++) { const y = 54 - i * 10; body += '<path class="fill" d="M26 ' + y + 'v5a24 6 0 0 0 48 0v-5"/><ellipse class="fill" cx="50" cy="' + y + '" rx="24" ry="6"/>'; }
+  return svgPic(body, label);
+}
+function purchaseOrder(qty, label){
+  return svgPic('<path d="M26 2h40l8 8v52H26z" class="paper"/><path d="M66 2v8h8" fill="none"/><rect x="26" y="2" width="40" height="14" class="fill"/>' +
+    '<text x="46" y="13" class="po-head">PO</text><text x="50" y="44" class="po-qty">' + qty + '</text><text x="50" y="56" class="po-unit">cases</text>', label);
+}
+
+/* ======================= GAME RULES ======================= */
+// Shoppers buy 4 cases a week, then suddenly 8 from week 5 onwards.
+const customerDemand = w => w <= 4 ? 4 : 8;
+
+function initialState(){
+  const s = {};
+  ROLES.forEach(r => { s[r.key] = {stock: START_STOCK, owed: 0, arriving1: START_FLOW, arriving2: START_FLOW, incoming: START_FLOW, received: 0, demand: 0, shipped: 0, weekCost: 0, total: 0}; });
+  return s;
+}
+// Start of a week: beer arrives, the new order comes in, and as much as possible is shipped.
+function beginWeek(prev, week){
+  const s = clone(prev);
+  ROLES.forEach(r => {
+    const b = s[r.key];
+    b.received = b.arriving1; b.stock += b.received;
+    b.arriving1 = b.arriving2; b.arriving2 = 0;
+    b.demand = r.key === "retailer" ? customerDemand(week) : b.incoming;
+    const due = b.demand + b.owed;
+    b.shipped = Math.min(b.stock, due); b.stock -= b.shipped; b.owed = due - b.shipped;
+  });
+  // Beer shipped this week reaches the next business down the chain in 2 weeks.
+  for (let i = 1; i < ROLES.length; i++) s[ROLES[i - 1].key].arriving2 += s[ROLES[i].key].shipped;
+  return s;
+}
+// End of a week: costs are counted and each order moves one step up the chain.
+function endWeek(prev, orders){
+  const s = clone(prev);
+  ROLES.forEach((r, i) => {
+    const b = s[r.key];
+    b.weekCost = b.stock * STOCK_COST + b.owed * OWED_COST;
+    b.total += b.weekCost;
+    if (i + 1 < ROLES.length) s[ROLES[i + 1].key].incoming = orders[r.key];
+    else b.arriving2 += orders[r.key]; // the Factory's order is brewed and ready in 2 weeks
+  });
+  return s;
+}
+// How the computer plays: cover this week's order, and close half the gap back to the starting stock.
+const computerOrder = b => Math.max(0, Math.round(b.demand + (START_STOCK - b.stock + b.owed) / 2));
+const isComputer = (t, k) => !!((t.cpu || {})[k]) || !((t.players || {})[k]);
+const ordersThisWeek = t => ((t.orders || {})["w" + t.week]) || {};
+const waitingFor = t => ROLES.filter(r => !isComputer(t, r.key) && ordersThisWeek(t)[r.key] === undefined);
+const seatsTaken = t => ROLES.filter(r => (t.players || {})[r.key]).length;
+const teamCost = state => ROLES.reduce((sum, r) => sum + state[r.key].total, 0);
+
+// Starting a team's game: any empty seat is run by the computer.
+function startTeam(t, weeks, limit){
+  t = clone(t) || {};
+  const cpu = {};
+  ROLES.forEach(r => { if (!(t.players || {})[r.key]) cpu[r.key] = true; });
+  return Object.assign(t, {status: "playing", week: 1, weeks, limit: limit || 0, cpu, state: beginWeek(initialState(), 1),
+    orders: null, history: null, deadline: limit ? Date.now() + limit * 1000 : null, created: t.created || Date.now()});
+}
+// Finish a week. "force" = the time ran out: the computer orders for anyone who hasn't.
+function finishTeam(t, force){
+  t = clone(t);
+  const w = t.week, placed = ordersThisWeek(t), orders = {}, record = {};
+  ROLES.forEach(r => {
+    const p = placed[r.key];
+    orders[r.key] = !isComputer(t, r.key) && p !== undefined ? p : computerOrder(t.state[r.key]);
+  });
+  const ended = endWeek(t.state, orders);
+  ROLES.forEach(r => {
+    const b = ended[r.key];
+    record[r.key] = {order: orders[r.key], demand: b.demand, received: b.received, shipped: b.shipped, stock: b.stock, owed: b.owed, cost: b.weekCost};
+    if (force && !isComputer(t, r.key) && placed[r.key] === undefined) record[r.key].auto = true;
+  });
+  t.history = t.history || {};
+  t.history["w" + w] = record;
+  if (w >= t.weeks) { t.state = ended; t.status = "done"; t.deadline = null; }
+  else { t.state = beginWeek(ended, w + 1); t.week = w + 1; t.deadline = t.limit ? Date.now() + t.limit * 1000 : null; }
+  return t;
+}
+// What a team of four computer players costs, shown on the score card for comparison.
+const cpuCosts = {};
+function computerCost(weeks){
+  if (cpuCosts[weeks] == null) {
+    let t = startTeam({}, weeks, 0);
+    while (t.status === "playing") t = finishTeam(t, false);
+    cpuCosts[weeks] = teamCost(t.state);
+  }
+  return cpuCosts[weeks];
+}
+
+/* ======================= DATABASE ======================= */
+const parts = p => p.split("/").filter(Boolean);
+function getP(o, p){ for (const k of parts(p)) { if (o == null || typeof o !== "object") return null; o = o[k]; } return o === undefined ? null : o; }
+function setP(root, p, v){
+  const ks = parts(p);
+  if (!ks.length) return clone(v);
+  const top = root && typeof root === "object" ? root : {}; let cur = top;
+  for (let i = 0; i < ks.length - 1; i++) { if (cur[ks[i]] == null || typeof cur[ks[i]] !== "object") cur[ks[i]] = {}; cur = cur[ks[i]]; }
+  if (v == null) delete cur[ks[ks.length - 1]]; else cur[ks[ks.length - 1]] = clone(v);
+  return top;
+}
+const useFirebase = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL && window.firebase);
+let Online = null;
+if (useFirebase) {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const fdb = firebase.database();
+  Online = {
+    get: async p => (await fdb.ref(p).once("value")).val(),
+    set: (p, v) => fdb.ref(p).set(v),
+    update: (p, o) => fdb.ref(p).update(o),
+    on(p, cb){ const ref = fdb.ref(p); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); },
+    // Change something safely when two phones might change it at the same moment. fn returns undefined to cancel.
+    tx: (p, fn) => fdb.ref(p).transaction(fn).then(r => r.committed)
+  };
+}
+// Practice games live only in this browser tab.
+function LocalStore(){
+  let root = {}; const subs = [];
+  const notify = () => subs.slice().forEach(s => setTimeout(() => s.cb(clone(getP(root, s.path))), 0));
+  return {
+    get: async p => clone(getP(root, p)),
+    set: async (p, v) => { root = setP(root, p, v); notify(); },
+    update: async (p, o) => { for (const k in o) root = setP(root, p + "/" + k, o[k]); notify(); },
+    on(p, cb){ const s = {path: p, cb}; subs.push(s); setTimeout(() => cb(clone(getP(root, p))), 0); return () => { const i = subs.indexOf(s); if (i >= 0) subs.splice(i, 1); }; },
+    tx: async (p, fn) => { const nv = fn(clone(getP(root, p))); if (nv === undefined) return false; root = setP(root, p, nv); notify(); return true; }
+  };
+}
+
+// Finish a team's week. Any screen watching the team may try; only one succeeds.
+const tried = {};
+function tryFinish(store, path, t, force){
+  const key = path + "|" + (t.created || "") + "|" + t.week + (force ? "f" : "");
+  if (tried[key]) return;
+  tried[key] = true;
+  store.tx(path, cur => {
+    if (!cur || cur.status !== "playing" || cur.week !== t.week) return;
+    if (force ? !(cur.deadline && Date.now() >= cur.deadline) : waitingFor(cur).length) return;
+    if (!force && !ROLES.some(r => !isComputer(cur, r.key))) return; // nobody left in the team: wait for a student to take a seat
+    return finishTeam(cur, force);
+  }).then(ok => { if (!ok) setTimeout(() => delete tried[key], 3000); }, err => { delete tried[key]; status(err.message, "red"); });
+}
+// Start a team's game: by itself when all 4 seats are filled, or straight away (force) with computer players.
+function tryStart(store, path, meta, force){
+  return store.tx(path, cur => {
+    if (!cur || (cur.status && cur.status !== "lobby")) return;
+    const n = seatsTaken(cur);
+    if (!n || (!force && n < ROLES.length)) return;
+    return startTeam(cur, meta.weeks || DEFAULT_WEEKS, meta.limit || 0);
+  }).catch(err => status(err.message, "red"));
+}
+
+/* ======================= RANKINGS ======================= */
+const teamKeys = g => Array.from({length: Math.min(MAX_TEAMS, (g.meta && g.meta.teams) || 1)}, (_, i) => "t" + (i + 1));
+function entryFor(t, id, label){
+  const e = {id, label, cost: teamCost(t.state), roles: {}, names: {}, human: {}, date: t.created || 0};
+  ROLES.forEach(r => {
+    const p = (t.players || {})[r.key];
+    e.roles[r.key] = t.state[r.key].total;
+    e.names[r.key] = p ? p.name : "Computer";
+    e.human[r.key] = !!p;
+  });
+  return e;
+}
+function classEntries(g){
+  const teams = (g && g.teams) || {};
+  return teamKeys(g).filter(k => teams[k] && teams[k].status === "done" && teams[k].state && seatsTaken(teams[k])).map(k => entryFor(teams[k], k, "Team " + k.slice(1)));
+}
+const byCost = list => list.slice().sort((a, b) => a.cost - b.cost || a.date - b.date);
+const byRole = (list, key) => list.filter(e => e.human[key]).sort((a, b) => a.roles[key] - b.roles[key] || a.date - b.date);
+function teamText(e){
+  const names = ROLES.filter(r => e.human[r.key]).map(r => e.names[r.key]);
+  let people = names.length > 1 ? names.slice(0, -1).join(", ") + " & " + names[names.length - 1] : names[0] || "Computer";
+  if (names.length && names.length < ROLES.length) people += " + computer";
+  return e.label ? e.label + " (" + people + ")" : people;
+}
+function rankingTable(list, mineId){
+  return `<table class="board"><thead><tr><th>#</th><th>Team</th><th>Team cost</th>${ROLES.map(r => `<th>${r.name}</th>`).join("")}</tr></thead><tbody>` +
+    byCost(list).map((e, i) => `<tr class="${e.id === mineId ? "me" : ""}"><td>${i + 1}</td><td>${esc(teamText(e))}${e.id === mineId ? " (you)" : ""}</td><td>${money(e.cost)}</td>${ROLES.map(r => `<td>${money(e.roles[r.key])}</td>`).join("")}</tr>`).join("") +
+    "</tbody></table>";
+}
+function bestByRoleTable(list){
+  return `<table class="board"><thead><tr><th>Business</th><th>Best player</th><th>Team</th><th>Cost</th></tr></thead><tbody>` +
+    ROLES.map(r => { const best = byRole(list, r.key)[0];
+      return `<tr><td>${r.name}</td>${best ? `<td>${esc(best.names[r.key])}</td><td>${esc(best.label)}</td><td>${money(best.roles[r.key])}</td>` : `<td colspan="3">No one yet</td>`}</tr>`; }).join("") +
+    "</tbody></table>";
+}
+
+/* ======================= DOWNLOADS ======================= */
+function toCsv(rows){
+  const cell = v => { v = v == null ? "" : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  // The mark at the start tells Excel the file is UTF-8, so names with accents show correctly.
+  return "﻿" + rows.map(r => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+function downloadFile(name, text){
+  const url = URL.createObjectURL(new Blob([text], {type: "text/csv;charset=utf-8"}));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const today = () => new Date().toISOString().slice(0, 10);
+// One row per team: names, stock, owed and cost for each business, plus rank among finished teams.
+function summaryRows(g){
+  const ranks = {}; byCost(classEntries(g)).forEach((e, i) => ranks[e.id] = i + 1);
+  const head = ["Team", "Status", "Week reached", "Team cost"];
+  ROLES.forEach(r => head.push(r.name + " player", r.name + " stock", r.name + " owed", r.name + " cost"));
+  head.push("Team rank");
+  const rows = [head], teams = g.teams || {};
+  teamKeys(g).forEach(k => {
+    const t = teams[k] || {}, st = t.status || "lobby";
+    const row = [k.slice(1), st === "done" ? "Finished" : st === "playing" ? "Playing" : seatsTaken(t) ? "Waiting" : "Empty", t.week || "", t.state ? teamCost(t.state).toFixed(2) : ""];
+    ROLES.forEach(r => { const p = (t.players || {})[r.key], b = t.state && t.state[r.key];
+      row.push(p ? p.name : st === "lobby" ? "" : "Computer", b ? b.stock : "", b ? b.owed : "", b ? b.total.toFixed(2) : ""); });
+    row.push(ranks[k] || "");
+    rows.push(row);
+  });
+  return rows;
+}
+// Every week of every team: what each business ordered, received, shipped, had in stock, owed, and paid.
+function weeklyRows(list){
+  const head = ["Team", "Week", "Shoppers wanted"];
+  ROLES.forEach(r => head.push(r.name + " player", r.name + " ordered", r.name + " received", r.name + " shipped", r.name + " stock", r.name + " owed", r.name + " cost"));
+  const rows = [head];
+  list.forEach(({label, t}) => {
+    for (let w = 1; w <= (t.weeks || 0); w++) {
+      const h = (t.history || {})["w" + w]; if (!h) break;
+      const row = [label, w, customerDemand(w)];
+      ROLES.forEach(r => { const x = h[r.key], p = (t.players || {})[r.key];
+        row.push(p ? p.name : "Computer", x.order + (x.auto ? " (computer)" : ""), x.received, x.shipped, x.stock, x.owed, x.cost.toFixed(2)); });
+      rows.push(row);
+    }
+  });
+  return rows;
+}
+
+/* ======================= SCREENS ======================= */
+let unsub = null;
+let V = {}; // what this screen is showing
+function stopListening(){ if (unsub) { unsub(); unsub = null; } }
+function reset(){ stopListening(); V = {}; $("#main").className = ""; }
+
+// Countdown clocks, and finishing weeks whose time has run out
+const clock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+setInterval(() => {
+  document.querySelectorAll("[data-deadline]").forEach(el => {
+    const left = +el.dataset.deadline - Date.now();
+    el.textContent = left > 0 ? "⏱️ " + clock(left) + " left to order" : "⏱️ Time's up – the computer orders for anyone who hasn't";
+    el.classList.toggle("urgent", left < 15000);
+  });
+  if (V.checkDeadlines) V.checkDeadlines();
+}, 500);
+
+function rulesCard(weeks, open){
+  return `<div class="card"><details ${open ? "open" : ""}><summary>How to play</summary><ul>
+    <li>Each week you see the beer that arrived, the new order you received, and what you shipped.</li>
+    <li>Then you decide how many cases to order from the business above you.</li>
+    <li>Orders take 1 week to reach them, and beer takes 2 weeks to reach you.</li>
+    <li>Every case on your shelves costs ${money(STOCK_COST)} a week. Every case you still owe costs ${money(OWED_COST)} a week.</li>
+    <li>The game lasts ${weeks} weeks. The team with the lowest total cost wins.</li>
+  </ul></details></div>`;
+}
+
+function home(){
+  reset(); status("");
+  Keep.del("beer-teacher"); Keep.del("beer-player");
+  app.innerHTML = `
+    <div class="card center">
+      <h2 style="font-size:22px">Keep the beer flowing!</h2>
+      <p class="muted">Four businesses pass beer down a chain: a factory brews it, a distributor and a wholesaler move it, and a shop sells it.
+      Each player runs one business and only sees their own orders. Can your team keep the shelves full without piling up stock?</p>
+    </div>
+    ${useFirebase ? `<button class="big" id="goStudent">🙋 I'm a student – join a game</button><div class="gap"></div>
+    <button class="big ghost" id="goTeacher">🧑‍🏫 I'm the lecturer – start a game</button><div class="gap"></div>`
+    : `<div class="notice yellow">Playing with a class isn't switched on yet. Practice alone works now.</div>`}
+    <div class="card">
+      <h2>Practice alone</h2>
+      <p class="muted">No code needed. Pick a business; the computer runs the other three.</p>
+      <label for="practiceRole">Your business</label>
+      <select id="practiceRole">${ROLES.map(r => `<option value="${r.key}">${r.name}</option>`).join("")}</select>
+      <div class="gap"></div>
+      <button class="ghost" id="practiceBtn" style="width:100%">Start practice</button>
+    </div>
+    ${rulesCard(DEFAULT_WEEKS, false)}`;
+  if ($("#goStudent")) $("#goStudent").onclick = () => studentJoin();
+  if ($("#goTeacher")) $("#goTeacher").onclick = teacherSetup;
+  $("#practiceBtn").onclick = () => startPractice($("#practiceRole").value);
+}
+
+/* ---------- Lecturer ---------- */
+function teacherSetup(){
+  reset(); status("");
+  app.innerHTML = `
+    <div class="card">
+      <h2>Start a new game</h2>
+      <label for="teams">How many teams? (4 students in each)</label>
+      <input type="number" id="teams" value="5" min="1" max="${MAX_TEAMS}" inputmode="numeric">
+      <label for="weeks">How many weeks?</label>
+      <input type="number" id="weeks" value="${DEFAULT_WEEKS}" min="10" max="30" inputmode="numeric">
+      <label>Time to order each week</label>
+      <div class="choice" id="limitChoice">
+        <button type="button" data-limit="0" class="on">No limit</button>
+        <button type="button" data-limit="60">1 minute</button>
+        <button type="button" data-limit="120">2 minutes</button>
+      </div>
+      <p class="muted">With a time limit, the computer orders for anyone who hasn't ordered when time runs out.
+      A team's next week starts by itself as soon as all 4 players have ordered. You can add more teams later.</p>
+      <button class="big" id="create">Create game</button>
+    </div>
+    <div class="card">
+      <h2>Open a game you already started</h2>
+      <label for="reopen">Game code</label>
+      <div class="row"><input type="text" id="reopen" maxlength="4" autocomplete="off" class="grow" style="text-transform:uppercase;letter-spacing:4px;width:auto">
+      <button class="ghost" id="reopenBtn">Open</button></div>
+    </div>
+    <button class="ghost" id="back">← Back</button>`;
+  let limit = 0;
+  app.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { limit = +b.dataset.limit; app.querySelectorAll("[data-limit]").forEach(x => x.classList.toggle("on", x === b)); });
+  $("#back").onclick = home;
+  $("#reopenBtn").onclick = async () => {
+    const code = $("#reopen").value.trim().toUpperCase();
+    const meta = code.length === 4 ? await Online.get("games/" + code + "/meta") : null;
+    if (!meta) return status("We couldn't find a game with that code.", "red");
+    Keep.set("beer-teacher", code); teacherRun(code);
+  };
+  $("#create").onclick = async () => {
+    $("#create").disabled = true;
+    try {
+      const teams = Math.max(1, Math.min(MAX_TEAMS, parseInt($("#teams").value) || 5));
+      const weeks = Math.max(10, Math.min(30, parseInt($("#weeks").value) || DEFAULT_WEEKS));
+      let code = makeCode();
+      for (let i = 0; i < 5 && await Online.get("games/" + code + "/meta"); i++) code = makeCode();
+      await Online.set("games/" + code, {meta: {created: Date.now(), teams, weeks, limit}});
+      status("");
+      Keep.set("beer-teacher", code); teacherRun(code);
+    } catch (err) {
+      status("Couldn't create the game: " + err.message + " (Check the database rules – see the note at the top of the file.)", "red");
+      $("#create").disabled = false;
+    }
+  };
+}
+
+function teacherRun(code){
+  reset();
+  $("#main").className = "wide";
+  V = {mode: "teacher", code};
+  unsub = Online.on("games/" + code, g => {
+    if (!g || !g.meta) { V.game = null; app.innerHTML = `<div class="card">This game no longer exists.</div><button id="h">Back to start</button>`; $("#h").onclick = home; return; }
+    V.game = g; teacherRender(code, g);
+  });
+  // The lecturer's screen also moves teams on, in case students' phones are asleep.
+  V.checkDeadlines = () => {
+    const g = V.game; if (!g) return;
+    teamKeys(g).forEach(k => {
+      const t = (g.teams || {})[k], path = `games/${code}/teams/${k}`;
+      if (!t || t.status !== "playing") return;
+      if (t.deadline && Date.now() >= t.deadline) tryFinish(Online, path, t, true);
+      else if (!waitingFor(t).length) tryFinish(Online, path, t, false);
+    });
+  };
+}
+
+function findSeat(g, id){
+  for (const k of teamKeys(g)) {
+    const pl = (((g.teams || {})[k]) || {}).players || {};
+    for (const r of ROLES) if (pl[r.key] && pl[r.key].id === id) return {tk: k, n: +k.slice(1), role: r.key};
+  }
+  return null;
+}
+
+function teacherRender(code, g){
+  const teams = g.teams || {}, keys = teamKeys(g), people = g.people || {}, m = g.meta;
+  let seated = 0, playing = 0, done = 0, waitingTeams = 0;
+  keys.forEach(k => { const t = teams[k] || {}, st = t.status || "lobby"; seated += seatsTaken(t);
+    if (st === "playing") playing++; if (st === "done") done++; if (st === "lobby" && seatsTaken(t)) waitingTeams++; });
+  const unseated = Object.keys(people).filter(id => !findSeat(g, id));
+  const list = classEntries(g);
+  app.innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div class="joinBox"><span>Join at <b>${esc(joinAddress())}</b></span><div class="code small">${code}</div></div>
+        <div class="grow"><h2 style="margin:0">Beer Game: all teams</h2>
+          <span class="muted">${Object.keys(people).length} joined · ${seated} in a seat · ${playing} team${playing === 1 ? "" : "s"} playing · ${done} finished ·
+          ${m.weeks || DEFAULT_WEEKS} weeks · ${m.limit ? (m.limit / 60) + " min to order each week" : "no time limit"}</span></div>
+      </div>
+      <p class="muted">Students go to the address above, tap <b>Join a game</b>, type the code and their name, then pick a team and a business.
+      A team starts by itself when all 4 seats are filled. If someone is away, press <b>Start now</b> and the computer runs the empty seats.
+      Anyone who gets logged out can type the same code and name on the same phone to get back in.</p>
+      ${unseated.length ? `<p class="muted" style="margin-bottom:4px">Joined but not in a seat yet:</p><div class="names">${unseated.map(id => `<span>${esc(people[id].name)}</span>`).join("")}</div>` : ""}
+      <div class="row" style="margin-top:12px">
+        ${waitingTeams ? `<button class="small" id="startAll">▶ Start all waiting teams now</button>` : ""}
+        ${keys.length < MAX_TEAMS ? `<button class="ghost small" id="addTeam">+ Add a team</button>` : ""}
+      </div>
+    </div>
+    <div class="teams">${keys.map(k => teamCard(g, k)).join("")}</div>
+    ${list.length ? `<div class="card"><h2>Class ranking</h2><p class="muted">Finished teams, lowest team cost first, with each business's cost.</p>
+      <div class="scroll">${rankingTable(list, "")}</div><h3>Best player in each business</h3><div class="scroll">${bestByRoleTable(list)}</div></div>` : ""}
+    <div class="card">
+      <h2>Download results</h2>
+      <p class="muted">Games aren't kept for later, so download what you need before you delete the game. The files open in Google Sheets or Excel.</p>
+      <div class="row">
+        <button class="ghost small" id="dlSummary" ${seated ? "" : "disabled"}>⬇ One row per team (CSV)</button>
+        <button class="ghost small" id="dlWeekly" ${playing + done ? "" : "disabled"}>⬇ Week by week, all teams (CSV)</button>
+      </div>
+    </div>
+    <div class="row">
+      <button class="ghost small" id="quit">Leave this screen</button>
+      <button class="danger small" id="delGame">Delete this game</button>
+    </div>`;
+
+  $("#quit").onclick = home;
+  if ($("#addTeam")) $("#addTeam").onclick = () => Online.set(`games/${code}/meta/teams`, keys.length + 1);
+  if ($("#startAll")) $("#startAll").onclick = () => {
+    if (!confirm("Start every waiting team now? The computer runs any empty seats.")) return;
+    keys.forEach(k => { const t = teams[k]; if (t && (t.status || "lobby") === "lobby" && seatsTaken(t)) tryStart(Online, `games/${code}/teams/${k}`, m, true); });
+  };
+  $("#dlSummary").onclick = () => downloadFile(`beer-game-${code}-teams-${today()}.csv`, toCsv(summaryRows(g)));
+  $("#dlWeekly").onclick = () => downloadFile(`beer-game-${code}-weekly-${today()}.csv`,
+    toCsv(weeklyRows(keys.filter(k => teams[k] && teams[k].history).map(k => ({label: "Team " + k.slice(1), t: teams[k]})))));
+  $("#delGame").onclick = async () => {
+    if (!confirm("Delete this game? Every team, seat and result is removed and the code stops working. Download the results first if you need them. This can't be undone.")) return;
+    stopListening();
+    await Online.set("games/" + code, null);
+    home(); status("The game was deleted.");
+  };
+  app.querySelectorAll("[data-start]").forEach(b => b.onclick = () => {
+    if (!confirm("Start Team " + b.dataset.start.slice(1) + " now? The computer runs every business that has no player.")) return;
+    tryStart(Online, `games/${code}/teams/${b.dataset.start}`, m, true);
+  });
+  app.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
+    const [k, role] = b.dataset.remove.split("/"), t = teams[k] || {}, p = (t.players || {})[role];
+    if (!p || !confirm(`Remove ${p.name} from Team ${k.slice(1)}? Their seat becomes free; if the game has started, the computer takes over that business.`)) return;
+    const upd = {["players/" + role]: null};
+    if (t.status && t.status !== "lobby") upd["cpu/" + role] = true;
+    Online.update(`games/${code}/teams/${k}`, upd).catch(err => status(err.message, "red"));
+  });
+  app.querySelectorAll("[data-unlock]").forEach(b => b.onclick = () => Online.set(`games/${code}/people/${b.dataset.unlock}/key`, null));
+}
+
+function teamCard(g, k){
+  const t = (g.teams || {})[k] || {}, st = t.status || "lobby", n = k.slice(1), taken = seatsTaken(t), people = g.people || {};
+  const placed = st === "playing" ? ordersThisWeek(t) : {};
+  const label = st === "lobby" ? (taken ? `<span class="pill grey">Waiting · ${taken} of 4</span>` : `<span class="pill grey">No one yet</span>`)
+    : st === "playing" ? `<span class="pill">Week ${t.week} of ${t.weeks}</span>` : `<span class="pill green">Finished 🏁</span>`;
+  const seat = r => {
+    const p = (t.players || {})[r.key], b = t.state && t.state[r.key], cpu = !!(t.cpu || {})[r.key];
+    let who;
+    if (p) who = (st === "playing" ? (cpu ? "🤖 " : placed[r.key] !== undefined ? "✓ " : "… ") : "") + esc(p.name) + (cpu ? ' <span class="muted">(computer playing)</span>' : "");
+    else who = `<span class="muted">${st === "lobby" ? "Empty seat" : "🤖 Computer"}</span>`;
+    const nums = b && st !== "lobby" ? `<span class="sstats">Stock ${b.stock} · Owed ${b.owed} · ${money(b.total)}</span>` : "";
+    const person = p ? people[p.id] : null;
+    const btns = p ? `<span class="sbtns">${person && person.key ? `<button type="button" class="x" data-unlock="${p.id}" title="Let ${esc(p.name)} log in on a different phone" aria-label="Let ${esc(p.name)} log in on a different phone">🔓</button>` : ""}
+      <button type="button" class="x" data-remove="${k}/${r.key}" title="Remove from this seat" aria-label="Remove ${esc(p.name)} from Team ${n}">✕</button></span>` : "<span></span>";
+    return `<li><span class="srole">${r.name}</span><span class="sname">${who}${nums}</span>${btns}</li>`;
+  };
+  return `<div class="tcard ${st}">
+    <div class="thead"><h3>Team ${n}</h3>${label}</div>
+    ${st === "playing" && t.deadline ? `<div class="clock" data-deadline="${t.deadline}"></div>` : ""}
+    <ul class="seats">${ROLES.map(seat).join("")}</ul>
+    ${t.state && st !== "lobby" ? `<p class="muted" style="margin:0">Team cost ${st === "done" ? "" : "so far "}<b>${money(teamCost(t.state))}</b></p>` : ""}
+    ${st === "lobby" && taken > 0 && taken < ROLES.length ? `<button class="small" data-start="${k}" style="margin-top:8px">▶ Start now with computer players</button>` : ""}
+  </div>`;
+}
+
+/* ---------- Student ---------- */
+function studentJoin(prefill){
+  reset(); status("");
+  app.innerHTML = `
+    <div class="card">
+      <h2>Join a game</h2>
+      <label for="code">Game code (on your lecturer's screen)</label>
+      <input type="text" id="code" maxlength="4" autocomplete="off" style="text-transform:uppercase;font-size:24px;letter-spacing:6px;text-align:center">
+      <label for="name">Your name</label>
+      <input type="text" id="name" maxlength="20" autocomplete="off" placeholder="e.g. Amir T.">
+      <p class="muted">Use a name nobody else in class has. If you get logged out, type the same code and the same name on the same phone to get back in.</p>
+      <button class="big" id="join">Join</button>
+    </div>
+    <button class="ghost" id="back">← Back</button>`;
+  if (prefill) $("#code").value = prefill;
+  $("#back").onclick = home;
+  $("#join").onclick = async () => {
+    const code = $("#code").value.trim().toUpperCase(), name = $("#name").value.trim().replace(/\s+/g, " ");
+    if (code.length !== 4) return status("Please type the 4-letter game code.", "red");
+    if (!name) return status("Please type your name.", "red");
+    $("#join").disabled = true;
+    try {
+      const g = await Online.get("games/" + code);
+      if (!g || !g.meta) return status("We couldn't find that game. Check the code on your lecturer's screen.", "red");
+      const people = g.people || {};
+      let id = Object.keys(people).find(k => (people[k].name || "").trim().toLowerCase() === name.toLowerCase());
+      if (id) {
+        const owner = people[id].key;
+        if (owner && owner !== deviceKey()) return status("That name is already being used on another phone. Choose a different name – or if it's you, ask your lecturer to tap 🔓 next to your name, then try again.", "red");
+        if (!owner) await Online.set(`games/${code}/people/${id}/key`, deviceKey());
+      } else {
+        id = makeId();
+        await Online.set(`games/${code}/people/${id}`, {name, key: deviceKey(), joined: Date.now()});
+      }
+      status("");
+      Keep.set("beer-player", JSON.stringify({code, id}));
+      studentRun(code, id);
+    } catch (err) {
+      status("Couldn't join: " + err.message, "red");
+    } finally { if ($("#join")) $("#join").disabled = false; }
+  };
+}
+
+function studentRun(code, id){
+  reset();
+  V = {mode: "class", code, id};
+  const back = msg => { stopListening(); Keep.del("beer-player"); app.innerHTML = `<div class="card center"><h2>${msg}</h2></div><button id="h">Back to start</button>`; $("#h").onclick = home; };
+  unsub = Online.on("games/" + code, g => {
+    if (!g || !g.meta) return back("This game has been closed by your lecturer.");
+    const me = (g.people || {})[id];
+    if (!me) return back("You're no longer in this game.");
+    if (me.key && me.key !== deviceKey()) return back("You're now playing on another phone.");
+    V.game = g; V.me = me;
+    const seat = findSeat(g, id);
+    if (V.seat && !seat && !V.leaving) status("Your lecturer freed your seat. Choose a seat again.", "yellow");
+    V.leaving = false;
+    V.seat = seat;
+    if (!seat) return seatPicker(g);
+    teamScreen({store: Online, path: `games/${code}/teams/${seat.tk}`, team: g.teams[seat.tk], role: seat.role, myId: id,
+      mode: "class", teamNo: seat.n, game: g, meta: g.meta});
+  });
+  V.checkDeadlines = () => {
+    const c = V.ctx; if (!c || !c.team) return;
+    const t = c.team;
+    if (t.status === "playing" && t.deadline && Date.now() >= t.deadline) tryFinish(c.store, c.path, t, true);
+  };
+}
+
+// Choose a team and a business
+function seatPicker(g){
+  V.ctx = null; V.playKey = null;
+  const teams = g.teams || {};
+  app.innerHTML = `
+    <div class="card"><h2>Hi ${esc(V.me.name)}! 👋</h2>
+      <p>Choose your team and the business you want to run. Sit with your teammates – each team has 4 businesses.</p></div>
+    ${teamKeys(g).map(k => {
+      const t = teams[k] || {}, st = t.status || "lobby", pl = t.players || {};
+      const tag = st === "lobby" ? `<span class="pill grey">${seatsTaken(t)} of 4 seats taken</span>` : st === "playing" ? `<span class="pill">Playing · week ${t.week}</span>` : `<span class="pill green">Finished</span>`;
+      return `<div class="card"><div class="thead"><h3 style="margin:0;color:var(--navy)">Team ${k.slice(1)}</h3>${tag}</div><div class="gap"></div>
+        <ul class="roles two">${ROLES.map(r => {
+          const p = pl[r.key];
+          let right;
+          if (p) right = `<span>${esc(p.name)}</span>`;
+          else if (st === "lobby") right = `<button class="small" data-seat="${k}/${r.key}">Take this seat</button>`;
+          else if (st === "playing") right = `<button class="small ghost" data-seat="${k}/${r.key}">Take over from the computer</button>`;
+          else right = `<span class="muted">Computer</span>`;
+          return `<li class="rolecard"><div><h3>${r.name}</h3><p class="muted">${r.desc}</p></div>${right}</li>`;
+        }).join("")}</ul></div>`;
+    }).join("")}
+    ${rulesCard(g.meta.weeks || DEFAULT_WEEKS, false)}
+    <button class="ghost small" id="leave">Leave this game</button>`;
+  $("#leave").onclick = home;
+  app.querySelectorAll("[data-seat]").forEach(b => b.onclick = () => { const [k, role] = b.dataset.seat.split("/"); claimSeat(k, role); });
+}
+
+async function claimSeat(k, role){
+  const {code, id} = V, name = V.me.name;
+  status("");
+  const ok = await Online.tx(`games/${code}/teams/${k}`, cur => {
+    cur = cur || {};
+    if (cur.status === "done") return;
+    const pl = cur.players || {};
+    if (pl[role] && pl[role].id !== id) return;
+    pl[role] = {id, name};
+    cur.players = pl;
+    if (cur.status === "playing" && cur.cpu) delete cur.cpu[role];
+    if (!cur.created) cur.created = Date.now();
+    return cur;
+  }).catch(err => { status(err.message, "red"); return true; });
+  if (!ok) status("Someone took that seat just before you. Please choose another one.", "yellow");
+}
+
+// Move to another business in the same team, or leave the seat to pick another team (only before the game starts).
+async function moveSeat(ctx, newRole){
+  status("");
+  const ok = await ctx.store.tx(ctx.path, cur => {
+    if (!cur || (cur.status && cur.status !== "lobby")) return;
+    const pl = cur.players || {};
+    if (!pl[ctx.role] || pl[ctx.role].id !== ctx.myId) return;
+    if (newRole) { if (pl[newRole]) return; pl[newRole] = pl[ctx.role]; }
+    delete pl[ctx.role];
+    cur.players = pl;
+    return cur;
+  }).catch(err => { status(err.message, "red"); return true; });
+  if (!ok) status(newRole ? "Someone took that seat just before you." : "Your game has already started.", "yellow");
+}
+
+/* ---------- Practice ---------- */
+function startPractice(role){
+  reset(); status("");
+  const store = LocalStore(), path = "practice/team", myId = makeId();
+  const t = startTeam({created: Date.now(), players: {[role]: {id: myId, name: "You"}}}, DEFAULT_WEEKS, 0);
+  V = {mode: "practice"};
+  store.set(path, t).then(() => {
+    unsub = store.on(path, team => { if (team) teamScreen({store, path, team, role, myId, mode: "practice", teamNo: 0, game: null, meta: {weeks: DEFAULT_WEEKS}}); });
+  });
+}
+
+/* ---------- One team's game (online or practice) ---------- */
+function teamScreen(ctx){
+  V.ctx = ctx;
+  const t = ctx.team || {}, st = t.status || "lobby";
+  if (st === "lobby") {
+    if (seatsTaken(t) === ROLES.length) tryStart(ctx.store, ctx.path, ctx.meta, false);
+    return renderLobby(ctx);
+  }
+  if (st === "playing") {
+    renderPlay(ctx);
+    if (!waitingFor(t).length) tryFinish(ctx.store, ctx.path, t, false);
+    return;
+  }
+  renderResults(ctx);
+}
+
+function renderLobby(ctx){
+  V.playKey = null;
+  const t = ctx.team || {}, pl = t.players || {}, taken = seatsTaken(t);
+  app.innerHTML = `
+    <div class="card">
+      <h2>Team ${ctx.teamNo} – waiting room</h2>
+      <p>You are the <b>${roleName(ctx.role)}</b>. The game starts by itself when all 4 seats are filled (${taken} of 4 so far).
+      If a teammate is away, press <b>Start now</b> and the computer runs their business.</p>
+      <ul class="roles">${ROLES.map(r => {
+        const p = pl[r.key], mine = p && p.id === ctx.myId;
+        const right = mine ? "<b>You</b>" : p ? esc(p.name) : `<button class="small ghost" data-move="${r.key}">Switch to this</button>`;
+        return `<li class="rolecard ${mine ? "mine" : ""}"><div><h3>${r.name}</h3><p class="muted">${r.desc}</p></div>${right}</li>`;
+      }).join("")}</ul>
+      <div class="row" style="margin-top:12px">
+        <button id="startNow">▶ Start now</button>
+        <button class="ghost" id="otherTeam">Choose a different team</button>
+      </div>
+    </div>
+    ${rulesCard(ctx.meta.weeks || DEFAULT_WEEKS, true)}`;
+  app.querySelectorAll("[data-move]").forEach(b => b.onclick = () => moveSeat(ctx, b.dataset.move));
+  $("#otherTeam").onclick = () => { V.leaving = true; moveSeat(ctx, null); };
+  $("#startNow").onclick = () => { if (confirm("Start now? The computer will run every business that has no player.")) tryStart(ctx.store, ctx.path, ctx.meta, true); };
+}
+
+function chainHTML(role){
+  return `<figure class="chainbox"><ol class="chain">${ROLES.slice().reverse().map(r => {
+      const mine = r.key === role;
+      return `<li class="node ${mine ? "you" : ""}" ${mine ? 'aria-current="true"' : ""}><span class="nicon">${icon(r.key)}</span><b>${r.name}${mine ? " <small>(you)</small>" : ""}</b></li>`;
+    }).join("")}<li class="node end"><span class="nicon">${icon("shoppers")}</span><b>Shoppers</b></li></ol>
+    <figcaption class="flow"><span>Beer flows this way →</span><span>← Orders flow this way</span></figcaption></figure>`;
+}
+
+function waitHTML(ctx){
+  const t = ctx.team, placed = ordersThisWeek(t)[ctx.role], cpuMine = !!(t.cpu || {})[ctx.role];
+  const others = waitingFor(t).filter(r => r.key !== ctx.role);
+  let text = placed !== undefined ? `✓ Order sent: <b>${placed}</b> cases. ` : "";
+  if (others.length) text += "Waiting for: " + others.map(r => `${r.name} (${esc(t.players[r.key].name)})`).join(", ") + ".";
+  else if (placed !== undefined || cpuMine) text += "Moving to the next week…";
+  if (!text) return "";
+  return `<div class="card"><p>${text}</p>${others.length && ctx.mode !== "practice" ? `<button class="ghost small" id="autoBtn">Let the computer play for them</button>` : ""}</div>`;
+}
+function bindWait(ctx){
+  if (!$("#autoBtn")) return;
+  $("#autoBtn").onclick = () => {
+    const upd = {};
+    waitingFor(ctx.team).forEach(r => { if (r.key !== ctx.role) upd["cpu/" + r.key] = true; });
+    ctx.store.update(ctx.path, upd).catch(err => status(err.message, "red"));
+  };
+}
+
+function renderPlay(ctx){
+  const t = ctx.team, role = ctx.role, i = roleIndex(role), r = ROLES[i], b = t.state[role];
+  const placed = ordersThisWeek(t)[role], cpuMine = !!(t.cpu || {})[role];
+  const canOrder = !cpuMine && placed === undefined;
+  const key = [ctx.path, t.created, t.week, role, placed, cpuMine].join("|");
+  if (V.playKey === key && $("#waitBox")) { $("#waitBox").innerHTML = waitHTML(ctx); bindWait(ctx); return; }
+  const newWeek = !V.playKey || V.playKey.split("|")[2] !== String(t.week);
+  V.playKey = key;
+
+  const asker = i === 0 ? "Shoppers want" : "The " + ROLES[i - 1].name + " ordered";
+  const onWay = b.arriving1 + b.arriving2;
+  // [label, picture, number, explanation, number already on the picture]
+  const items = [
+    ["Beer arrived", pile(b.received, false, b.received + " cases arrived"), b.received, "cases delivered to you this week"],
+    ["New order", purchaseOrder(b.demand, "Purchase order for " + b.demand + " cases"), b.demand, asker + " this many cases", true],
+    ["Shipped out", pile(b.shipped, false, b.shipped + " cases shipped"), b.shipped, i === 0 ? "cases sold to shoppers" : "cases sent to the " + ROLES[i - 1].name],
+    ["Still owed", pile(b.owed, true, b.owed + " cases still owed"), b.owed, "orders you couldn't fill yet. Costs " + money(OWED_COST) + " per case each week"],
+    ["In stock", pile(b.stock, false, b.stock + " cases in stock"), b.stock, "cases on your shelves. Costs " + money(STOCK_COST) + " per case each week"],
+    ["On the way to you", truck(onWay, onWay + " cases on the way"), onWay, b.arriving1 + " next week, " + b.arriving2 + " the week after"]
+  ];
+  const isFactory = i === ROLES.length - 1;
+  const hist = [];
+  for (let w = t.week - 1; w >= 1; w--) {
+    const h = ((t.history || {})["w" + w] || {})[role];
+    if (h) hist.push(`<tr><td>${w}</td><td>${h.demand}</td><td>${h.order}${h.auto ? " 🤖" : ""}</td><td>${h.stock}</td><td>${h.owed}</td><td>${money(h.cost)}</td></tr>`);
+  }
+
+  app.innerHTML = `
+    <div class="topbar">
+      <div><span>You are the</span><b>${r.name}</b></div>
+      <div><span>${ctx.mode === "practice" ? "Game" : "Team"}</span><b>${ctx.mode === "practice" ? "Practice" : ctx.teamNo}</b></div>
+      <div><span>Week</span><b>${t.week} of ${t.weeks}</b></div>
+      <div><span>Your costs so far</span><b>${money(b.total)}</b></div>
+    </div>
+    ${t.deadline ? `<div class="clock big" data-deadline="${t.deadline}"></div>` : ""}
+    ${chainHTML(role)}
+    ${cpuMine ? `<div class="card"><p>🤖 The computer is running your business for now.</p><button class="ghost small" id="takeBack">Take back control</button></div>` : ""}
+    <dl class="numbers">${items.map(it => `<div><dt>${it[0]}</dt><dd aria-hidden="true">${it[1]}</dd>
+      <dd class="num ${it[4] ? "sronly" : ""}">${it[2]}</dd><dd class="hint">${it[3]}</dd></div>`).join("")}</dl>
+    <p class="pickey">Pictures show a range: 1 crate = 1–10 cases, 2 = 11–20, 3 = 21–40, 4 = 41–80, 5 = more than 80. Dashed crates are cases you still owe.</p>
+    ${canOrder ? `<form class="card" id="orderForm">
+      <label for="orderInput" style="margin-top:0">${isFactory ? "How many cases do you want to brew? They will be ready in 2 weeks." : "How many cases do you want to order from the " + ROLES[i + 1].name + "?"}</label>
+      <div class="stepper">
+        <button type="button" class="ghost" id="oMinus" aria-label="One less">−</button>
+        <input type="number" id="orderInput" min="0" max="999" step="1" inputmode="numeric" required>
+        <button type="button" class="ghost" id="oPlus" aria-label="One more">+</button>
+      </div>
+      <div class="gap"></div>
+      <button class="big" type="submit">Send order</button>
+      <p class="muted">Think ahead: ${isFactory ? "beer you brew now is ready in 2 weeks." : "beer you order now takes about 3 weeks to reach your shelves."}</p>
+    </form>` : ""}
+    <div id="waitBox">${waitHTML(ctx)}</div>
+    ${hist.length ? `<div class="card"><details><summary>Your past weeks</summary><div class="scroll"><table>
+      <thead><tr><th>Week</th><th>Order in</th><th>You ordered</th><th>Stock</th><th>Owed</th><th>Cost</th></tr></thead><tbody>${hist.join("")}</tbody></table></div>
+      ${hist.some(h => h.includes("🤖")) ? `<p class="muted">🤖 = time ran out, so the computer ordered for you.</p>` : ""}</details></div>` : ""}
+    <button class="ghost small" id="leave">Leave this screen</button>`;
+
+  bindWait(ctx);
+  if (newWeek) window.scrollTo(0, 0);
+  $("#leave").onclick = home;
+  if ($("#takeBack")) $("#takeBack").onclick = () => ctx.store.update(ctx.path, {["cpu/" + role]: null}).catch(err => status(err.message, "red"));
+  if ($("#orderForm")) {
+    const inp = $("#orderInput");
+    const step = d => { inp.value = Math.max(0, Math.min(999, (parseInt(inp.value) || 0) + d)); };
+    $("#oMinus").onclick = () => step(-1);
+    $("#oPlus").onclick = () => step(1);
+    $("#orderForm").onsubmit = e => {
+      e.preventDefault();
+      const v = inp.value, n = Math.round(Number(v));
+      if (v === "" || !isFinite(n) || n < 0 || n > 999) return status("Please enter a whole number from 0 to 999.", "red");
+      status("");
+      $("#orderForm").classList.add("hidden"); // stops a double send while the order is on its way
+      ctx.store.set(`${ctx.path}/orders/w${t.week}/${role}`, n).catch(err => { $("#orderForm").classList.remove("hidden"); status(err.message, "red"); });
+    };
+  }
+}
+
+/* ---------- End of a team's game ---------- */
+function seriesFrom(t){
+  const s = {weeks: [], demand: [], orders: {}};
+  ROLES.forEach(r => s.orders[r.key] = []);
+  for (let w = 1; w <= t.weeks; w++) {
+    const h = (t.history || {})["w" + w]; if (!h) break;
+    s.weeks.push(w); s.demand.push(customerDemand(w));
+    ROLES.forEach(r => s.orders[r.key].push(h[r.key].order));
+  }
+  return s;
+}
+
+function renderResults(ctx){
+  V.playKey = null;
+  const t = ctx.team, practice = ctx.mode === "practice";
+  const myKey = practice ? "practice" : "t" + ctx.teamNo;
+  const mine = entryFor(t, myKey, practice ? "" : "Team " + ctx.teamNo);
+  const cc = computerCost(t.weeks), diff = Math.round(Math.abs(1 - mine.cost / cc) * 100);
+  const gameKey = ctx.path + "|" + t.created;
+  let list = [], rankLabel = "Team rank", rankText = "", bestText = "";
+  if (practice) {
+    if (V.bestKey !== gameKey) {
+      V.bestKey = gameKey;
+      let best = null; try { best = JSON.parse(localStorage.getItem("beerGameBest")); } catch(e){}
+      if (!best || mine.cost < best.cost) { V.bestText = "New personal best!"; Keep.set("beerGameBest", JSON.stringify({cost: mine.cost})); }
+      else V.bestText = money(best.cost);
+    }
+    rankLabel = "Personal best"; rankText = V.bestText;
+  } else {
+    list = classEntries(ctx.game);
+    if (!list.some(e => e.id === mine.id)) list.push(mine);
+    list = byCost(list);
+    const rank = list.findIndex(e => e.id === mine.id) + 1;
+    rankText = `#${rank} of ${list.length} finished team${list.length === 1 ? "" : "s"}`;
+    bestText = rank === 1 ? "That's you!" : money(list[0].cost) + " · " + list[0].label;
+  }
+  const roleRank = r => {
+    if (!mine.human[r.key]) return "Played by the computer";
+    if (practice) return "";
+    const rl = byRole(list, r.key);
+    return `#${rl.findIndex(e => e.id === mine.id) + 1} of ${rl.length} ${r.plural}`;
+  };
+  const s = seriesFrom(t);
+  const peaks = ROLES.map(r => Math.max(...s.orders[r.key])), top = Math.max(...peaks);
+
+  app.innerHTML = `
+    <div class="card scorecard">
+      <p class="eyebrow">Score card · ${practice ? "Practice game" : "Team " + ctx.teamNo}</p>
+      <h2 style="font-size:24px;margin:6px 0">🏁 Game over</h2>
+      ${practice ? "" : `<p style="font-weight:600">${esc(teamText(Object.assign({}, mine, {label: ""})))}</p>`}
+      <p class="total"><span>${money(mine.cost)}</span>team cost</p>
+      <p>${mine.cost <= cc ? `That's ${diff}% less than a team of computer players (${money(cc)}). Well done!`
+        : `That's ${diff}% more than a team of computer players (${money(cc)}). Try again!`}</p>
+      <dl class="grid2 four">${ROLES.map(r => `<div class="${r.key === ctx.role ? "mine" : ""}"><dt>${r.name}${r.key === ctx.role ? " (you)" : ""}</dt>
+        <dd class="cost">${money(mine.roles[r.key])}</dd><dd>${esc(mine.names[r.key])}</dd><dd class="hint">${roleRank(r)}</dd></div>`).join("")}</dl>
+      <dl class="grid2">
+        <div><dt>${rankLabel}</dt><dd>${rankText}</dd></div>
+        ${practice ? "" : `<div><dt>Lowest team cost</dt><dd>${esc(bestText)}</dd></div>`}
+      </dl>
+    </div>
+    ${practice ? "" : `<div class="card"><h2>Class ranking</h2>
+      <p class="muted">Teams in this game that have finished, lowest team cost first. This updates by itself as other teams finish.</p>
+      <div class="scroll">${rankingTable(list, mine.id)}</div>
+      <h3>Best player in each business</h3><div class="scroll">${bestByRoleTable(list)}</div></div>`}
+    <div class="card">
+      <h2>Orders week by week</h2>
+      <p class="muted">How many cases each business ordered, compared with what shoppers actually wanted.</p>
+      <div class="legend"><span class="key demand">Shoppers</span>${ROLES.map(r => `<span class="key" style="--c:var(--s-${r.key})">${r.name}</span>`).join("")}</div>
+      <div class="chart" id="chart"></div>
+      <details style="margin-top:8px"><summary>Show as a table</summary><div class="scroll"><table>
+        <thead><tr><th>Week</th><th>Shoppers</th>${ROLES.map(r => `<th>${r.name}</th>`).join("")}</tr></thead>
+        <tbody>${s.weeks.map((w, i) => `<tr><td>${w}</td><td>${s.demand[i]}</td>${ROLES.map(r => `<td>${s.orders[r.key][i]}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>
+    </div>
+    <div class="card">
+      <h2>What happened?</h2>
+      <p>Shoppers never wanted more than 8 cases a week, but the biggest single order was <b>${top} cases</b>, placed by the ${ROLES[peaks.indexOf(top)].name}.</p>
+      <p>This is called the <b>bullwhip effect</b>. A small change at the shop (shoppers going from 4 to 8 cases a week) grows bigger at every step up the chain,
+      like a whip cracking. It happens because each business only sees the orders from the one below, and beer takes weeks to arrive,
+      so people over-order to be safe and then get stuck with too much.</p>
+      <p>Real companies reduce it by sharing sales figures along the chain, shortening delivery times, and ordering steadily instead of reacting to every change.</p>
+    </div>
+    <button class="big ghost" id="dlMine">⬇ Download my team's results (CSV)</button>
+    <div class="gap"></div>
+    <button class="big" id="again">${practice ? "Play again" : "Back to start"}</button>`;
+
+  V.series = s;
+  drawChart(s);
+  $("#dlMine").onclick = () => downloadFile(practice ? `beer-game-practice-${today()}.csv` : `beer-game-team-${ctx.teamNo}-${today()}.csv`,
+    toCsv(weeklyRows([{label: practice ? "Practice" : "Team " + ctx.teamNo, t}])));
+  $("#again").onclick = home;
+  if (V.resultsKey !== gameKey) { V.resultsKey = gameKey; window.scrollTo(0, 0); }
+}
+
+// Line chart of orders per week: one line per business, plus shoppers' demand as a dashed line.
+function drawChart(s){
+  const box = $("#chart"); if (!box || !s.weeks.length) return;
+  const W = Math.max(280, box.clientWidth), H = W < 500 ? 220 : 280;
+  const m = {l: 36, r: 12, t: 12, b: 28}, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  let all = s.demand.slice(); ROLES.forEach(r => all = all.concat(s.orders[r.key]));
+  let top = Math.max(8, ...all);
+  const stepY = top <= 20 ? 5 : top <= 50 ? 10 : top <= 100 ? 20 : 50;
+  top = Math.ceil(top / stepY) * stepY;
+  const n = s.weeks.length;
+  const x = i => m.l + (n > 1 ? i * iw / (n - 1) : iw / 2);
+  const y = v => m.t + ih - v / top * ih;
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" role="img" aria-label="Orders placed each week by each business, compared with what shoppers wanted">`;
+  for (let v = 0; v <= top; v += stepY) out += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  s.weeks.forEach((w, i) => { if (w === 1 || w % 4 === 0) out += `<text class="axis" x="${x(i)}" y="${H - 8}" text-anchor="middle">${w}</text>`; });
+  const path = vals => vals.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
+  out += `<path class="line demandline" d="${path(s.demand)}"/>`;
+  ROLES.forEach(r => out += `<path class="line" style="stroke:var(--s-${r.key})" d="${path(s.orders[r.key])}"/>`);
+  out += `<line class="cross" y1="${m.t}" y2="${m.t + ih}" visibility="hidden"/><rect class="hover" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/>`;
+  box.innerHTML = out + `</svg><div class="tip hidden"></div>`;
+  const area = box.querySelector(".hover"), cross = box.querySelector(".cross"), tip = box.querySelector(".tip");
+  area.addEventListener("pointermove", e => {
+    const rect = box.querySelector("svg").getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - rect.left - m.l) / (n > 1 ? iw / (n - 1) : 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>Week ${s.weeks[i]}</b><span class="key demand">Shoppers: ${s.demand[i]}</span>` +
+      ROLES.map(r => `<span class="key" style="--c:var(--s-${r.key})">${r.name}: ${s.orders[r.key][i]}</span>`).join("");
+    tip.classList.remove("hidden");
+    let left = x(i) + 12; if (left + tip.offsetWidth > W) left = x(i) - 12 - tip.offsetWidth;
+    tip.style.left = Math.max(0, left) + "px"; tip.style.top = m.t + "px";
+  });
+  area.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.classList.add("hidden"); });
+}
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (V.series && $("#chart")) drawChart(V.series); }, 150); });
+
+/* ======================= START ======================= */
+(function boot(){
+  $("#modeTag").textContent = useFirebase ? "Online game" : "Practice only";
+  const t = Keep.get("beer-teacher"), s = Keep.get("beer-player");
+  if (useFirebase && t) return teacherRun(t);
+  if (useFirebase && s) { try { const o = JSON.parse(s); return studentRun(o.code, o.id); } catch(e){} }
+  const qc = new URLSearchParams(location.search).get("code");
+  if (useFirebase && qc) return studentJoin(qc.toUpperCase().slice(0, 4));
+  home();
+})();
+</script>
+</body>
+</html>
