@@ -232,11 +232,13 @@
   .gevent{margin-top:6px;font-size:13px;font-weight:700;color:#7a5600;background:#fff3d6;border-radius:8px;padding:3px 8px;display:inline-block}
   .gbar{height:10px;border-radius:5px;background:var(--sky);overflow:hidden;margin:10px 0 4px}
   .gbar i{display:block;height:100%;background:var(--good)}
+  .homeLink{display:block;color:#fff;opacity:.9;font-size:13px;font-weight:600;text-decoration:none;margin-bottom:2px;white-space:nowrap}
+  .homeLink:hover{opacity:1;text-decoration:underline}
 </style>
 </head>
 <body>
 <header>
-  <h1>🛒 Stock Up!</h1>
+  <div><a class="homeLink" href="index.html">← All tools</a><h1>🛒 Stock Up!</h1></div>
   <div style="display:flex;gap:8px;align-items:center"><span class="tag" id="modeTag"></span><button class="sound" id="soundBtn" title="Sound on or off"></button></div>
 </header>
 <main id="app"></main>

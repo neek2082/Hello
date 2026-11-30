@@ -108,12 +108,14 @@
     #map{width:830px}
     .orders{grid-template-columns:1fr}
   }
+  .homeLink{display:block;color:#fff;opacity:.9;font-size:13px;font-weight:600;text-decoration:none;margin-bottom:2px;white-space:nowrap}
+  .homeLink:hover{opacity:1;text-decoration:underline}
 </style>
 </head>
 <body>
 <div class="topbar">
  <div class="half left">
-  <h1><span class="emoji">🌏</span> How a Supply Chain Works</h1>
+  <div><a class="homeLink" href="index.html">← All tools</a><h1><span class="emoji">🌏</span> How a Supply Chain Works</h1></div>
   <div class="status stopped" id="statusMsg">⏸ Stopped</div>
   <div class="ticker emoji" id="ticker">Press an <b>Order</b> button — one press is one order.</div>
  </div>
