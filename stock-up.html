@@ -232,13 +232,16 @@
   .gevent{margin-top:6px;font-size:13px;font-weight:700;color:#7a5600;background:#fff3d6;border-radius:8px;padding:3px 8px;display:inline-block}
   .gbar{height:10px;border-radius:5px;background:var(--sky);overflow:hidden;margin:10px 0 4px}
   .gbar i{display:block;height:100%;background:var(--good)}
-  .homeLink{display:block;color:#fff;opacity:.9;font-size:13px;font-weight:600;text-decoration:none;margin-bottom:2px;white-space:nowrap}
-  .homeLink:hover{opacity:1;text-decoration:underline}
+  .clock{font-weight:800;color:var(--navy);font-size:14px;margin-top:6px}
+  .clock.big{background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px 12px;text-align:center;font-size:20px;margin-bottom:14px}
+  .clock.urgent{color:var(--bad);border-color:#f0a39a}
+  .nameBtn{font:inherit;font-size:14px;font-weight:500;color:var(--text);background:var(--sky);border:1px solid var(--line);padding:4px 10px;border-radius:20px}
+  .nameBtn.auto{border-color:var(--blue);color:var(--blue)}
 </style>
 </head>
 <body>
 <header>
-  <div><a class="homeLink" href="index.html">← All tools</a><h1>🛒 Stock Up!</h1></div>
+  <h1>🛒 Stock Up!</h1>
   <div style="display:flex;gap:8px;align-items:center"><span class="tag" id="modeTag"></span><button class="sound" id="soundBtn" title="Sound on or off"></button></div>
 </header>
 <main id="app"></main>
@@ -262,6 +265,8 @@ const BELOW_COST_LIMIT = 0.20;     // students may sell up to 20% below what the
 const START_CASH_TIMES = 300;      // starting cash = 300 x the normal buying price (Fresh Milk: $600)
 const WALK_ON_SHARE = 0.5;         // share of turned-away customers who try another shop (the rest go home)
 const BUYBACK_SHARE = 0.5;         // at the end, Mr Tan buys back leftover stock at 50% of what it cost
+const MISSED_WEEKS_FOR_AUTOPILOT = 2; // a student who misses this many weeks in a row is put on autopilot
+const MARKET_DAY_EXTRA = 15;        // extra seconds each week to watch Market Day
 const START_STOCK = 150;           // units each shop starts with (100 for products that last only 1 week)
 const EXPRESS_EXTRA = 0.30;        // express delivery: +30% on the unit price
 // Quantity discounts (price per unit as a share of the normal price)
@@ -476,7 +481,11 @@ function runWeek(game, onlyProd){
       const pl = players[id];
       pl.stock = arr(pl.stock);
       let o = orders[id] && orders[id].week === w ? orders[id] : null;
-      if (!o) o = pl.bot ? botDecision(pl, p, w, maxW, eventById(game.meta.event)) : {qty: 0, speed: "normal", price: pl.price};
+      if (o) { pl.missed = 0; pl.auto = false; }            // the student is playing (or has taken back control)
+      else {
+        if (!pl.bot) { pl.missed = (pl.missed || 0) + 1; if (pl.missed >= MISSED_WEEKS_FOR_AUTOPILOT) pl.auto = true; }
+        o = botDecision(pl, p, w, maxW, eventById(game.meta.event)); // autopilot makes a sensible decision
+      }
       let price = Number(o.price) || pl.price;
       let speed = o.speed === "express" ? "express" : "normal";
       let qty = Math.max(0, Math.floor(Number(o.qty) || 0));
@@ -562,6 +571,7 @@ function runWeek(game, onlyProd){
     upd["mk/" + prod + "/week"] = ended ? w : w + 1;
     upd["mk/" + prod + "/phase"] = ended ? "ended" : "play";
     upd["mk/" + prod + "/event"] = ended ? null : pickEvent();
+    upd["mk/" + prod + "/deadline"] = ended ? null : Date.now() + ((game.meta.timeLimit || 180) + MARKET_DAY_EXTRA) * 1000;
   }
   return upd;
 }
@@ -570,7 +580,7 @@ function rankings(game){
   const players = game.players || {};
   const rows = Object.entries(players).filter(([, pl]) => pl.product).map(([id, pl]) => {
     const p = P(pl.product), profit = r2(pl.cash - startCash(p));
-    return {id, name: pl.name, bot: !!pl.bot, product: pl.product, cash: pl.cash, profit, ret: profit / startCash(p) * 100, totals: pl.totals || {}};
+    return {id, name: pl.name, bot: !!pl.bot, auto: !!pl.auto, product: pl.product, cash: pl.cash, profit, ret: profit / startCash(p) * 100, totals: pl.totals || {}};
   });
   rows.sort((a, b) => b.ret - a.ret);
   rows.forEach((r, i) => r.classRank = i + 1);
@@ -614,16 +624,24 @@ function teacherSetup(){
       <h2>Start a new game</h2>
       <label for="weeks">How many weeks (rounds)?</label>
       <input type="number" id="weeks" value="8" min="3" max="15">
-      <p class="muted">Each week takes about 3 minutes. 8 weeks fits a 40-minute lesson.</p>
+      <label>Time limit for each week</label>
+      <div class="choice" id="limitChoice">
+        <button data-limit="120"><b>2 minutes</b>Faster game</button>
+        <button data-limit="180" class="on"><b>3 minutes</b>More time to think</button>
+      </div>
+      <p class="muted">When time runs out, the week ends even if some students haven't sent – the computer decides for them.
+      If everyone sends early, the next week starts straight away. 8 weeks at 3 minutes fits a 40-minute lesson.</p>
       <button class="big" id="create">Create game</button>
     </div>
     <button class="ghost" id="back">← Back</button>`;
   $("#back").onclick = home;
+  let limit = 180;
+  app.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { limit = +b.dataset.limit; app.querySelectorAll("[data-limit]").forEach(x => x.classList.toggle("on", x === b)); });
   $("#create").onclick = async () => {
     const weeks = Math.max(3, Math.min(15, parseInt($("#weeks").value) || 8));
     let code = makeCode();
     for (let i = 0; i < 5 && await DB.get("games/" + code + "/meta"); i++) code = makeCode();
-    await DB.set("games/" + code, {meta: {week: 0, phase: "lobby", maxWeeks: weeks, created: Date.now()}});
+    await DB.set("games/" + code, {meta: {week: 0, phase: "lobby", maxWeeks: weeks, timeLimit: limit, created: Date.now()}});
     sessionStorage.setItem("stockup-teacher", code);
     teacherRun(code);
   };
@@ -635,18 +653,18 @@ const AUTO_END_SECONDS = 5; // pause after the last student in a group sends, so
 /* Each product group ("team") moves through the weeks on its own. */
 function mstate(g, prod){
   const s = (g.mk || {})[prod] || {};
-  return {week: s.week || 1, phase: s.phase || "play", event: s.event || null};
+  return {week: s.week || 1, phase: s.phase || "play", event: s.event || null, deadline: s.deadline || 0};
 }
 // A copy of the game as one product group sees it (its own week, phase and event).
 function viewFor(g, prod){
   const s = mstate(g, prod);
   const v = Object.assign({}, g);
-  v.meta = Object.assign({}, g.meta, {week: s.week, phase: g.meta.phase === "lobby" ? "lobby" : s.phase, event: s.event});
+  v.meta = Object.assign({}, g.meta, {week: s.week, phase: g.meta.phase === "lobby" ? "lobby" : s.phase, event: s.event, deadline: s.deadline});
   v.events = ((g.events || {})[prod]) || {};
   return v;
 }
 const lastPlayed = (g, prod) => { const s = mstate(g, prod); return s.phase === "ended" ? s.week : s.week - 1; };
-const groupIds = (g, prod, humansOnly) => Object.keys(g.players || {}).filter(id => g.players[id].product === prod && (!humansOnly || !g.players[id].bot));
+const groupIds = (g, prod, humansOnly) => Object.keys(g.players || {}).filter(id => g.players[id].product === prod && (!humansOnly || (!g.players[id].bot && !g.players[id].auto)));
 const hasSent = (g, prod, id) => { const o = (g.orders || {})[id]; return !!(o && o.week === mstate(g, prod).week); };
 
 // End one group's week (with the latest data), then finish the game once every group is done.
@@ -683,6 +701,29 @@ function autoCheck(code, g){
     }, AUTO_END_SECONDS * 1000)};
   });
 }
+// Time limit: end a group's week when its time runs out (runs on the lecturer's screen)
+tView.ending = {};
+setInterval(() => {
+  const g = tView.game, code = sessionStorage.getItem("stockup-teacher");
+  if (!g || !code || !g.meta || g.meta.phase !== "play") return;
+  arr(g.meta.markets).forEach(prod => {
+    const s = mstate(g, prod);
+    if (s.phase !== "play" || !s.deadline || Date.now() < s.deadline) return;
+    if (tView.ending[prod] === s.week) return;
+    tView.ending[prod] = s.week;
+    endGroupWeek(code, prod, s.week).catch(() => { tView.ending[prod] = null; });
+  });
+}, 1000);
+// Countdown clocks on every screen
+const clock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+function tickClocks(){
+  document.querySelectorAll("[data-deadline]").forEach(el => {
+    const left = +el.dataset.deadline - Date.now();
+    el.textContent = left > 0 ? "⏱️ " + clock(left) + " left" : "⏱️ Time's up!";
+    el.classList.toggle("urgent", left < 30000);
+  });
+}
+setInterval(tickClocks, 250);
 setInterval(() => {
   document.querySelectorAll("[data-autonote]").forEach(el => {
     const t = tView.timers[el.dataset.autonote];
@@ -733,7 +774,8 @@ function teacherRender(code, g){
     $("#start").onclick = async () => {
       const latest = await DB.get("games/" + code);
       const a = assignProducts(latest.players || {});
-      const mk = {}; a.markets.forEach(pid => mk[pid] = {week: 1, phase: "play"});
+      const deadline = Date.now() + (latest.meta.timeLimit || 180) * 1000;
+      const mk = {}; a.markets.forEach(pid => mk[pid] = {week: 1, phase: "play", deadline});
       await DB.update("games/" + code, {"players": a.players, "meta/markets": a.markets, "mk": mk, "meta/week": 1, "meta/phase": "play"});
     };
     $("#quit").onclick = home;
@@ -785,8 +827,14 @@ function teacherRender(code, g){
   $("#quit").onclick = home;
   if ($("#again")) $("#again").onclick = teacherSetup;
   if (tView.tab === "race" && anyPlayed) raceWire(code, g);
+  tickClocks();
   app.querySelectorAll("[data-mday]").forEach(b => b.onclick = () => { tView.market = {prod: b.dataset.mday, wk: lastPlayed(g, b.dataset.mday)}; teacherRender(code, g); });
   if ($("#autoChk")) $("#autoChk").onchange = e => { tView.auto = e.target.checked; localStorage.setItem("stockup-auto", tView.auto ? "on" : "off"); autoCheck(code, g); };
+  app.querySelectorAll("[data-autopilot]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.autopilot, pl = (g.players || {})[id];
+    if (!pl) return;
+    await DB.update("games/" + code, {["players/" + id + "/auto"]: !pl.auto, ["players/" + id + "/missed"]: 0});
+  });
   app.querySelectorAll("[data-end]").forEach(b => b.onclick = async () => {
     const prod = b.dataset.end, s = mstate(g, prod);
     const missing = groupIds(g, prod, true).filter(id => !hasSent(g, prod, id)).length;
@@ -811,13 +859,16 @@ function groupCard(g, pid){
       <button class="ghost small" data-mday="${pid}">🛍️ Last market day</button></div>`;
   return `<div class="gcard">
     <div class="ghead"><b>${p.icon} ${p.name}</b><span class="pill blue">Week ${s.week} of ${m.maxWeeks}</span></div>
+    ${s.deadline ? `<div class="clock" data-deadline="${s.deadline}"></div>` : ""}
     ${s.event ? `<div class="gevent">${eventById(s.event).icon} ${eventById(s.event).title}</div>` : ""}
     <div class="gbar"><i style="width:${humans.length ? sent / humans.length * 100 : 100}%"></i></div>
     <div class="muted" style="font-size:13px">${sent} of ${humans.length} students have sent</div>
     <div class="names" style="margin:8px 0">${ids.map(id => {
-      const pl = g.players[id], ok = pl.bot || hasSent(g, pid, id);
-      return `<span style="${ok ? "background:#dcf3e6" : ""}">${ok ? "✓" : "…"} ${pl.bot ? "🤖 " : ""}${esc(pl.name)}</span>`;
+      const pl = g.players[id], sentIt = hasSent(g, pid, id), ok = pl.bot || pl.auto || sentIt;
+      if (pl.bot) return `<span style="background:#dcf3e6">✓ 🤖 ${esc(pl.name)}</span>`;
+      return `<button class="nameBtn ${pl.auto ? "auto" : ""}" data-autopilot="${id}" title="Tap to switch autopilot on or off" style="${ok ? "background:#dcf3e6" : ""}">${sentIt ? "✓" : pl.auto ? "🤖" : "…"} ${esc(pl.name)}${pl.auto ? " (autopilot)" : ""}</button>`;
     }).join("")}</div>
+    <div class="muted" style="font-size:12px">Tap a student's name to put their shop on autopilot (or take it off).</div>
     <div data-autonote="${pid}" class="hidden"></div>
     ${tView.confirm[pid] && missing ? `<div class="notice yellow">${missing} student${missing > 1 ? "s haven't" : " hasn't"} sent. They'll keep last week's price and order nothing. Press again to continue.</div>` : ""}
     <div class="row" style="margin-top:8px">
@@ -891,7 +942,7 @@ function raceWire(code, g){
 
 function classTable(rows){
   return `<table><tr><th>#</th><th>Shop</th><th>Product</th><th class="num">Profit</th><th class="num">Profit vs start cash</th></tr>
-    ${rows.map(r => `<tr><td>${r.classRank}</td><td>${r.bot ? "🤖 " : ""}${esc(r.name)}</td><td>${P(r.product).icon} ${P(r.product).name}</td>
+    ${rows.map(r => `<tr><td>${r.classRank}</td><td>${r.bot ? "🤖 " : ""}${esc(r.name)}${r.auto ? ' <span class="pill blue">🤖 autopilot</span>' : ""}</td><td>${P(r.product).icon} ${P(r.product).name}</td>
       <td class="num ${r.profit >= 0 ? "good" : "bad"}">${money(r.profit)}</td><td class="num"><b>${pct(r.ret)}</b></td></tr>`).join("")}</table>
     <p class="muted">Products have different prices, so the class ranking uses profit compared to starting cash. Groups may be on different weeks.</p>`;
 }
@@ -997,6 +1048,8 @@ function studentRender(){
       <div><span>Cash</span><b id="cashNow">${money(me.cash)}</b></div>
       <div><span>Profit</span><b class="${me.cash - startCash(p) >= 0 ? "good" : "bad"}">${money(me.cash - startCash(p))}</b></div>
     </div>
+    ${m.deadline ? `<div class="clock big" data-deadline="${m.deadline}"></div>` : ""}
+    ${me.auto ? `<div class="notice yellow">🤖 <b>Autopilot is running your shop</b> because you missed ${MISSED_WEEKS_FOR_AUTOPILOT} weeks. Send a decision to take back control.</div>` : ""}
     ${eventBanner(m.event, "This week:")}
     ${w === m.maxWeeks ? `<div class="notice yellow"><b>Last week!</b> Normal delivery would arrive after the game ends. Mr Tan buys back any leftover stock at only half what you paid.</div>` : ""}
 
@@ -1064,6 +1117,7 @@ function studentRender(){
     </div>
 
     <div class="sticky">
+      ${S.game.meta.deadline ? `<div class="clock" data-deadline="${S.game.meta.deadline}" style="text-align:center;margin-bottom:6px"></div>` : ""}
       <button class="big" id="submit">Send my decision</button>
       <div id="sentNote" class="notice green hidden"></div>
     </div>
@@ -1081,6 +1135,7 @@ function studentRender(){
   $("#submit").onclick = sendDecision;
   updateForm();
   studentRefreshStatus();
+  tickClocks();
 }
 
 // Shelf with one picture per N units. Red pictures expire this week.
@@ -1380,7 +1435,7 @@ function studentRefreshStatus(){
     note.className = "notice green";
     const ps = g.players || {}, os = g.orders || {};
     const myProd = ps[S.id].product;
-    const hs = Object.keys(ps).filter(id => !ps[id].bot && ps[id].product === myProd);
+    const hs = Object.keys(ps).filter(id => !ps[id].bot && (!ps[id].auto || id === S.id) && ps[id].product === myProd);
     const sentN = hs.filter(id => os[id] && os[id].week === g.meta.week).length;
     note.innerHTML = sentN >= hs.length
       ? "✓ Sent! Everyone is ready – the week is about to start…"
@@ -1456,6 +1511,7 @@ function howToPlay(open){
       <li>If your shelf is empty, about half your customers go to another shop – the rest go home.</li>
       <li>At the end, Mr Tan buys back leftover stock at <b>half</b> what you paid.</li>
       <li>Earn <b>badges</b> each week: 🏆 Top seller, 🏷️ Best price, 🛡️ Never ran out, ♻️ Zero waste.</li>
+      <li>Each week has a <b>time limit</b>. If you don't send in time, the computer decides for you – miss ${MISSED_WEEKS_FOR_AUTOPILOT} weeks in a row and your shop goes on autopilot until you send again.</li>
       <li>The shop with the <b>most profit</b> at the end wins!</li>
     </ul></details></div>`;
 }
