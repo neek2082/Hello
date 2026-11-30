@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zone Picking Planner – One Picker vs Two Zones</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #f0f6ff; color: #0f2a52; line-height: 1.45; }
+  header { background: #1d4ed8; color: #fff; padding: 22px 24px; }
+  header h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  header p { margin: 0; opacity: .92; max-width: 920px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 60px; }
+  .card { background: #fff; border: 1px solid #cfe0fb; border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(29,78,216,.06); }
+  h2 { margin: 0 0 10px; font-size: 1.2rem; color: #1e40af; }
+  h3 { margin: 4px 0 8px; font-size: 1.05rem; color: #1e40af; }
+  .muted { color: #4b6390; font-size: .92rem; }
+  textarea { width: 100%; min-height: 170px; font-family: Consolas, monospace; font-size: .92rem; padding: 10px; border: 1px solid #b7cdf3; border-radius: 8px; resize: vertical; color: #0f2a52; }
+  textarea:focus, input:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  button, .filebtn { background: #1d4ed8; color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: .97rem; cursor: pointer; font-family: inherit; }
+  button:hover, .filebtn:hover { background: #1e40af; }
+  button.secondary, .filebtn.secondary { background: #fff; color: #1d4ed8; border: 1px solid #1d4ed8; }
+  button.secondary:hover, .filebtn.secondary:hover { background: #eff5ff; }
+  button.small { padding: 6px 12px; font-size: .88rem; }
+  button.big { font-size: 1.05rem; padding: 12px 26px; font-weight: 600; }
+  input[type=file] { display: none; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: .95rem; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: #1d4ed8; }
+  details > summary { cursor: pointer; color: #1d4ed8; font-weight: 600; padding: 4px 0; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px 18px; margin-top: 10px; }
+  .settings label { display: block; font-size: .92rem; }
+  .settings input { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #b7cdf3; border-radius: 6px; font-size: .95rem; }
+  .msg { margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: .93rem; }
+  .msg.warn { background: #fff8e6; border: 1px solid #f3d27a; color: #6b4e00; }
+  .msg.err { background: #fdecec; border: 1px solid #f2a9a9; color: #8a1c1c; }
+  .msg.ok { background: #eaf2ff; border: 1px solid #b7cdf3; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .stat { border-radius: 12px; padding: 14px 16px; border: 1px solid #cfe0fb; background: #f7faff; }
+  .stat .label { font-size: .9rem; color: #4b6390; }
+  .stat .value { font-size: 1.7rem; font-weight: 700; color: #1d4ed8; }
+  .stat .sub { font-size: .88rem; color: #4b6390; }
+  .stat.highlight { background: #1d4ed8; border-color: #1d4ed8; }
+  .stat.highlight .label, .stat.highlight .sub, .stat.highlight .value { color: #fff; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #e1ebfb; vertical-align: top; }
+  th { background: #eaf2ff; color: #1e40af; font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tr.total td { font-weight: 700; background: #f5f9ff; }
+  tr.bad td { background: #fdf1f1; color: #8a1c1c; }
+  tr.sel td { background: #eaf2ff; }
+  .tablewrap { overflow-x: auto; }
+  .map svg { width: 100%; height: auto; display: block; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+  .tabs button { background: #fff; color: #1d4ed8; border: 1px solid #b7cdf3; }
+  .tabs button.active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+  .method { border-left: 5px solid #1d4ed8; }
+  .method.zone { border-left-color: #60a5fa; }
+  .methodhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .bigdist { font-size: 1.5rem; font-weight: 700; color: #1d4ed8; }
+  .path { background: #f5f9ff; border: 1px solid #e1ebfb; border-radius: 8px; padding: 8px 12px; font-family: Consolas, monospace; font-size: .88rem; margin: 8px 0 12px; overflow-wrap: anywhere; }
+  .empty { padding: 26px; text-align: center; background: #f7faff; border: 1px dashed #b7cdf3; border-radius: 10px; color: #4b6390; font-size: 1.05rem; }
+  .pill { display: inline-block; background: #eaf2ff; color: #1e40af; border-radius: 999px; padding: 1px 9px; font-size: .85rem; }
+  ul.rules li { margin-bottom: 5px; }
+  #results { display: none; }
+  .homeLink { display: block; color: #fff; opacity: .9; font-size: 13px; font-weight: 600; text-decoration: none; margin-bottom: 4px; }
+  .homeLink:hover { opacity: 1; text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <a class="homeLink" href="../../index.html">← All tools</a>
+  <h1>Zone Picking Planner</h1>
+  <p>For each customer order, compare <b>discrete picking</b> (one picker collects the whole order in a single trip) with <b>zone picking</b> (Zone 1 and Zone 2 each have their own picker and trip). See the routes, distances and step-by-step directions.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Add your pick list</h2>
+    <p class="muted">One line per item with: <b>Order</b>, <b>Item / SKU</b>, <b>Quantity</b> and <b>Bin location</b> (e.g. A-03). The first line can hold column names. Tip: in Excel, select the cells, copy, and paste them straight in here.</p>
+    <textarea id="picklist" spellcheck="false" placeholder="Order_ID,SKU,Quantity,Location_ID&#10;ORD-101,SKU-1001,1,A-03&#10;ORD-101,SKU-5012,2,E-05"></textarea>
+    <div class="row">
+      <label class="filebtn secondary" for="fileIn">Upload a CSV file</label>
+      <input type="file" id="fileIn" accept=".csv,.txt,text/csv,text/plain">
+      <button class="secondary" id="exampleBtn">Use example list</button>
+      <button class="secondary" id="clearBtn">Clear</button>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="asBatch"> Treat the whole list as one combined batch (instead of one order at a time)</label>
+    </div>
+
+    <details style="margin-top:12px">
+      <summary>Warehouse settings (optional)</summary>
+      <p class="muted">Filled in from your operational parameters file. Change any number and press the button again.</p>
+      <div class="settings">
+        <label>Walking speed (metres per second)<input type="number" id="pWalk" min="0.1" step="0.1" value="1"></label>
+        <label>Time to pick one item (seconds)<input type="number" id="pPick" min="0" step="1" value="10"></label>
+        <label>Packing time per order (seconds)<input type="number" id="pPack" min="0" step="1" value="20"></label>
+        <label>Number of pickers<input type="number" id="pPickers" min="1" step="1" value="2"></label>
+        <label>Packing station position from the top wall (metres)<input type="number" id="pPackY" min="0" max="7.5" step="0.25" value="3.75"></label>
+        <label>Most bin stops in one trip (leave empty for no limit)<input type="number" id="pMax" min="1" step="1" placeholder="No limit"></label>
+      </div>
+    </details>
+
+    <details style="margin-top:6px">
+      <summary>How the routes are worked out</summary>
+      <ul class="rules muted">
+        <li><b>Discrete picking:</b> one picker leaves the packing station, collects every item in Zone 1 (aisles A–D) and then Zone 2 (aisles E–H), and returns.</li>
+        <li><b>Zone picking:</b> the order is split in two. One trip collects only the Zone 1 items, a separate trip collects only the Zone 2 items. Both start and end at the packing station.</li>
+        <li>Aisles are always visited in the same order, A to H (an "S-shape" route). Partner aisles <b>A–B, C–D, E–F, G–H</b> can be crossed directly: the picker walks in one, steps across at the furthest bin needed, and walks out along the other.</li>
+        <li>To reach any other aisle, the picker walks back out to the <b>front cross-aisle</b> first. The back wall is closed.</li>
+        <li><b>Stop limit:</b> if you set a most-stops-per-trip limit, any route with more bins than that is split into extra trips. Each trip takes the next bins along the route and returns to the packing station. The same picker walks the trips one after another.</li>
+        <li>Distances are measured along the aisles and walkways only (no diagonal shortcuts). If the same bin appears twice, the picker stops there once and takes both quantities.</li>
+      </ul>
+    </details>
+
+    <div class="row" style="margin-top:16px">
+      <button class="big" id="runBtn">Work out the routes</button>
+    </div>
+    <div id="messages"></div>
+  </section>
+
+  <div id="results">
+    <section class="card">
+      <h2>2. All orders at a glance</h2>
+      <div class="tablewrap"><table id="overview"></table></div>
+      <p class="muted" id="overviewNote"></p>
+    </section>
+
+    <section class="card">
+      <h2>3. Order details</h2>
+      <p class="muted">Choose an order to see its routes.</p>
+      <div class="tabs" id="tabs"></div>
+    </section>
+
+    <div id="detail"></div>
+  </div>
+</main>
+
+<script>
+(function () {
+  // ---------- Fixed warehouse layout ----------
+  var AISLE_Y = { A: 0, B: 1.5, C: 2, D: 3.5, E: 4, F: 5.5, G: 6, H: 7.5 };
+  var PARTNER = { A: 'B', B: 'A', C: 'D', D: 'C', E: 'F', F: 'E', G: 'H', H: 'G' };
+  var AISLES = ['A','B','C','D','E','F','G','H'];
+  var ZONE_OF = function (a) { return 'ABCD'.indexOf(a) >= 0 ? 1 : 2; };
+  var PACK_X = 0, FRONT_X = 4, MAX_COL = 15;
+  var LOC = {};
+  AISLES.forEach(function (a) {
+    for (var c = 1; c <= MAX_COL; c++) {
+      var id = a + '-' + (c < 10 ? '0' : '') + c;
+      LOC[id] = { id: id, aisle: a, col: c, x: c + 4, y: AISLE_Y[a], zone: ZONE_OF(a) };
+    }
+  });
+
+  var EXAMPLE = [
+    'Order_ID,SKU,Quantity,Location_ID',
+    'ORD-101,SKU-1001,1,A-03',
+    'ORD-101,SKU-1044,2,B-12',
+    'ORD-101,SKU-2030,1,D-07',
+    'ORD-101,SKU-5012,1,E-05',
+    'ORD-101,SKU-6120,1,G-09',
+    'ORD-101,SKU-1001,1,A-03',
+    'ORD-102,SKU-3301,1,C-02',
+    'ORD-102,SKU-3388,3,C-11',
+    'ORD-102,SKU-7710,1,H-04',
+    'ORD-103,SKU-5555,1,F-14',
+    'ORD-103,SKU-5590,2,E-12',
+    'ORD-103,SKU-9001,1,J-04'
+  ].join('\n');
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function m2(v) { return (Math.round(v * 100) / 100).toFixed(2) + ' m'; }
+  function n2(v) { return (Math.round(v * 100) / 100).toFixed(2); }
+  function fmtT(s) {
+    s = Math.round(s);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    if (h) return h + ' h ' + m + ' min';
+    if (m) return m + ' min ' + r + ' s';
+    return r + ' s';
+  }
+  function near(a, b) { return Math.abs(a - b) < 1e-9; }
+  function aisleAt(y) { for (var i = 0; i < AISLES.length; i++) if (near(AISLE_Y[AISLES[i]], y)) return AISLES[i]; return null; }
+  function coord(p) { return '(' + n2(p.x) + ', ' + n2(p.y) + ')'; }
+
+  // ---------- Reading the pick list ----------
+  function normLoc(raw) {
+    var m = String(raw).trim().toUpperCase().match(/^([A-Z])\s*[-_ ]?\s*0*(\d{1,3})$/);
+    if (!m) return { ok: false, why: 'not a bin name (expected something like A-03)' };
+    if (AISLES.indexOf(m[1]) < 0) return { ok: false, why: 'aisle ' + m[1] + ' does not exist (aisles are A to H)' };
+    var c = parseInt(m[2], 10);
+    if (c < 1 || c > MAX_COL) return { ok: false, why: 'column ' + c + ' does not exist (columns are 1 to 15)' };
+    return { ok: true, id: m[1] + '-' + (c < 10 ? '0' : '') + c };
+  }
+  function looksLikeLoc(s) { return /^[A-Za-z]\s*[-_ ]?\s*\d{1,3}$/.test(String(s).trim()); }
+  function splitLine(line) {
+    var delim = line.indexOf('\t') >= 0 ? '\t' : (line.indexOf(',') >= 0 ? ',' : (line.indexOf(';') >= 0 ? ';' : null));
+    var parts = delim ? line.split(delim) : line.trim().split(/\s+/);
+    return parts.map(function (p) { return p.trim().replace(/^"|"$/g, ''); });
+  }
+
+  function parsePicklist(text) {
+    var lines = text.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim() !== ''; });
+    var rows = [], problems = [];
+    if (!lines.length) return { rows: rows, problems: ['The pick list is empty. Paste some lines or press "Use example list".'] };
+    var first = splitLine(lines[0]);
+    var hasHeader = first.some(function (c) { return /order|location|loc|bin|qty|quantity|sku|item/i.test(c); }) && !first.some(looksLikeLoc);
+    var idx = null, start = 0;
+    if (hasHeader) {
+      start = 1; idx = { o: -1, s: -1, q: -1, l: -1 };
+      first.forEach(function (c, i) {
+        if (idx.o < 0 && /order/i.test(c)) idx.o = i;
+        else if (idx.l < 0 && /loc|bin/i.test(c)) idx.l = i;
+        else if (idx.q < 0 && /qty|quant|units?$/i.test(c)) idx.q = i;
+        else if (idx.s < 0 && /sku|item|product|part/i.test(c)) idx.s = i;
+      });
+      if (idx.o < 0 || idx.l < 0) return { rows: [], problems: ['Could not find an "Order" column and a "Location" column in the first line. Please check the column names.'] };
+    }
+    for (var n = start; n < lines.length; n++) {
+      var cells = splitLine(lines[n]);
+      var r = { line: n + 1 - start, order: '', sku: '', qtyRaw: '', locRaw: '' };
+      if (idx) {
+        r.order = cells[idx.o] || ''; r.locRaw = cells[idx.l] || '';
+        r.qtyRaw = idx.q >= 0 ? (cells[idx.q] || '') : ''; r.sku = idx.s >= 0 ? (cells[idx.s] || '') : '';
+      } else {
+        r.order = cells[0] || '';
+        var rest = cells.slice(1), li = -1, qi = -1;
+        rest.forEach(function (c, i) { if (li < 0 && looksLikeLoc(c)) li = i; });
+        rest.forEach(function (c, i) { if (qi < 0 && i !== li && /^\d+(\.\d+)?$/.test(c)) qi = i; });
+        if (li >= 0) r.locRaw = rest[li];
+        if (qi >= 0) r.qtyRaw = rest[qi];
+        rest.forEach(function (c, i) { if (i !== li && i !== qi && !r.sku) r.sku = c; });
+      }
+      r.order = r.order.trim(); r.sku = r.sku.trim();
+      var notes = [];
+      var q = Number(r.qtyRaw);
+      if (r.qtyRaw === '') { q = 1; notes.push('no quantity given, 1 used'); }
+      else if (!(q > 0)) { q = 1; notes.push('quantity "' + r.qtyRaw + '" is not valid, 1 used'); }
+      r.qty = q;
+      if (!r.sku) notes.push('no item / SKU given');
+      var L = normLoc(r.locRaw);
+      if (!r.order) { r.valid = false; r.why = 'no order name'; }
+      else if (!r.locRaw) { r.valid = false; r.why = 'no bin location'; }
+      else if (!L.ok) { r.valid = false; r.why = 'bin "' + r.locRaw + '": ' + L.why; }
+      else { r.valid = true; r.loc = L.id; }
+      r.notes = notes;
+      rows.push(r);
+      if (!r.valid) problems.push('Line ' + r.line + (r.order ? ' (' + esc(r.order) + ')' : '') + ': ' + esc(r.why) + ' – this line was left out of the routes.');
+      else if (notes.length) problems.push('Line ' + r.line + ' (' + esc(r.order) + '): ' + esc(notes.join('; ')) + '.');
+    }
+    return { rows: rows, problems: problems };
+  }
+
+  // ---------- S-shape route (aisles always in order A → H) ----------
+  function planRoute(locQty, packY) {
+    var ids = Object.keys(locQty);
+    if (!ids.length) return null;
+    var groups = {};
+    ids.forEach(function (id) {
+      var L = LOC[id], key = [L.aisle, PARTNER[L.aisle]].sort().join('');
+      if (!groups[key]) groups[key] = { key: key, byAisle: {} };
+      (groups[key].byAisle[L.aisle] = groups[key].byAisle[L.aisle] || []).push(L);
+    });
+    var pts = [{ x: PACK_X, y: packY, stop: 'PACK' }, { x: FRONT_X, y: packY }];
+    Object.keys(groups).sort().forEach(function (k) {
+      var g = groups[k], aisles = Object.keys(g.byAisle).sort();
+      var en = aisles[0], ex = aisles[1] || aisles[0];
+      var xmax = 0; aisles.forEach(function (a) { g.byAisle[a].forEach(function (L) { if (L.x > xmax) xmax = L.x; }); });
+      var ye = AISLE_Y[en], yx = AISLE_Y[ex];
+      pts.push({ x: FRONT_X, y: ye });
+      g.byAisle[en].slice().sort(function (a, b) { return a.x - b.x; }).forEach(function (L) { pts.push({ x: L.x, y: ye, stop: L.id }); });
+      pts.push({ x: xmax, y: ye });
+      if (ex !== en) {
+        pts.push({ x: xmax, y: yx });
+        g.byAisle[ex].slice().sort(function (a, b) { return b.x - a.x; }).forEach(function (L) { pts.push({ x: L.x, y: yx, stop: L.id }); });
+      }
+      pts.push({ x: FRONT_X, y: yx });
+    });
+    pts.push({ x: FRONT_X, y: packY });
+    pts.push({ x: PACK_X, y: packY, stop: 'PACK' });
+
+    var clean = [];
+    pts.forEach(function (p) {
+      var l = clean[clean.length - 1];
+      if (l && near(l.x, p.x) && near(l.y, p.y)) { if (p.stop && !l.stop) l.stop = p.stop; return; }
+      clean.push({ x: p.x, y: p.y, stop: p.stop });
+    });
+    var P = [clean[0]];
+    for (var i = 1; i < clean.length - 1; i++) {
+      var a = P[P.length - 1], b = clean[i], c = clean[i + 1];
+      var straight = (near(a.y, b.y) && near(b.y, c.y) && (b.x - a.x) * (c.x - b.x) > 0) ||
+                     (near(a.x, b.x) && near(b.x, c.x) && (b.y - a.y) * (c.y - b.y) > 0);
+      if (straight && !b.stop) continue;
+      P.push(b);
+    }
+    P.push(clean[clean.length - 1]);
+
+    var legs = [], cum = 0;
+    for (var j = 1; j < P.length; j++) {
+      var d = Math.abs(P[j].x - P[j - 1].x) + Math.abs(P[j].y - P[j - 1].y);
+      cum += d;
+      var act = describe(P[j - 1], P[j]);
+      if (P[j].stop === 'PACK') act += ' – trip complete';
+      else if (P[j].stop) act += ' – pick at ' + P[j].stop + ' (×' + locQty[P[j].stop] + ')';
+      legs.push({ from: P[j - 1], to: P[j], dist: d, cum: cum, action: act });
+    }
+    var stops = P.filter(function (p) { return p.stop && p.stop !== 'PACK'; }).map(function (p) { return p.stop; });
+    return { pts: P, legs: legs, dist: cum, stops: stops, locQty: locQty };
+  }
+
+  function planTrips(locQty, S) {
+    var full = planRoute(locQty, S.packY);
+    if (!full) return null;
+    if (!S.max || full.stops.length <= S.max) return { trips: [full], dist: full.dist, stops: full.stops };
+    var trips = [];
+    for (var i = 0; i < full.stops.length; i += S.max) {
+      var sub = {};
+      full.stops.slice(i, i + S.max).forEach(function (id) { sub[id] = locQty[id]; });
+      trips.push(planRoute(sub, S.packY));
+    }
+    var dist = 0, stops = [];
+    trips.forEach(function (t) { dist += t.dist; stops = stops.concat(t.stops); });
+    return { trips: trips, dist: dist, stops: stops };
+  }
+
+  function describe(a, b) {
+    if (near(a.y, b.y)) {
+      if (Math.max(a.x, b.x) <= FRONT_X + 1e-9) return b.x < a.x ? 'Walk back to PACKING_01' : 'Walk from PACKING_01 to the front cross-aisle';
+      var L = aisleAt(a.y);
+      if (b.x > a.x) return near(a.x, FRONT_X) ? 'Walk into aisle ' + L : 'Continue along aisle ' + L;
+      if (near(b.x, FRONT_X)) return 'Walk back out of aisle ' + L + ' to the front cross-aisle';
+      return 'Walk back along aisle ' + L;
+    }
+    if (near(a.x, FRONT_X)) {
+      var t = aisleAt(b.y);
+      return t ? 'Walk along the front cross-aisle to aisle ' + t : 'Walk along the front cross-aisle';
+    }
+    return 'Step across from aisle ' + aisleAt(a.y) + ' to partner aisle ' + aisleAt(b.y) + ' at column ' + (b.x - 4);
+  }
+
+  // ---------- SVG map (1200 × 550, 40 px per metre) ----------
+  var uid = 0;
+  function X(x) { return 80 + x * 40; }
+  function Y(y) { return 100 + y * 40; }
+
+  function offsetPath(P, OFF) {
+    var segs = [];
+    for (var i = 0; i < P.length - 1; i++) {
+      var dx = P[i + 1].x - P[i].x, dy = P[i + 1].y - P[i].y, h = Math.abs(dy) < 1e-6;
+      segs.push(h ? { h: true, ox: 0, oy: dx > 0 ? OFF : -OFF } : { h: false, ox: dy > 0 ? -OFF : OFF, oy: 0 });
+    }
+    var out = [{ x: P[0].x + segs[0].ox, y: P[0].y + segs[0].oy }];
+    for (var k = 1; k < P.length - 1; k++) {
+      var s1 = segs[k - 1], s2 = segs[k], p = P[k];
+      if (s1.h && !s2.h) out.push({ x: p.x + s2.ox, y: p.y + s1.oy });
+      else if (!s1.h && s2.h) out.push({ x: p.x + s1.ox, y: p.y + s2.oy });
+      else if (s1.ox === s2.ox && s1.oy === s2.oy) out.push({ x: p.x + s1.ox, y: p.y + s1.oy });
+      else { out.push({ x: p.x + s1.ox, y: p.y + s1.oy }); out.push({ x: p.x + s2.ox, y: p.y + s2.oy }); }
+    }
+    var last = segs[segs.length - 1], pe = P[P.length - 1];
+    out.push({ x: pe.x + last.ox, y: pe.y + last.oy });
+    return out;
+  }
+
+  function drawMap(route, o) {
+    var id = 'arw' + (++uid);
+    var s = [];
+    s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 550" width="100%" height="100%" font-family="Segoe UI, Arial, sans-serif">');
+    s.push('<defs><marker id="' + id + '" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker></defs>');
+    s.push('<rect x="0" y="0" width="1200" height="550" rx="14" fill="#ffffff"/>');
+    s.push('<rect x="1" y="1" width="1198" height="548" rx="14" fill="none" stroke="#cfe0fb" stroke-width="2"/>');
+    // header
+    var dist = route ? route.dist : 0;
+    s.push('<text x="24" y="38" font-size="21" font-weight="700" fill="#1e3a8a">' + esc(o.strategy) + '</text>');
+    s.push('<text x="24" y="62" font-size="14" fill="#33507f">Order: ' + esc(o.orderId) + '   ·   Picks: ' + (route ? route.stops.length + (route.stops.length === 1 ? ' stop, ' : ' stops, ') + o.units + (o.units === 1 ? ' item' : ' items') : '0') + '   ·   Total travel: ' + m2(dist) + '</text>');
+    s.push('<text x="1176" y="38" font-size="13" text-anchor="end" fill="#4b6390">' + esc(o.scope) + '</text>');
+    // floor
+    s.push('<rect x="60" y="80" width="800" height="350" rx="8" fill="#f8fbff" stroke="#e1ebfb"/>');
+    s.push('<rect x="80" y="84" width="160" height="342" fill="#3b82f6" opacity="0.08"/>');
+    s.push('<text x="160" y="' + Y(1.6) + '" font-size="11" text-anchor="middle" fill="#4b6390">FRONT</text><text x="160" y="' + (Y(1.6) + 14) + '" font-size="11" text-anchor="middle" fill="#4b6390">CROSS-AISLE</text>');
+    s.push('<text x="160" y="' + Y(5.9) + '" font-size="12" text-anchor="middle" fill="#93b0dc" font-weight="700">ZONE 2 ↓</text>');
+    s.push('<text x="160" y="' + Y(2.9) + '" font-size="12" text-anchor="middle" fill="#93b0dc" font-weight="700">ZONE 1 ↑</text>');
+    [['A','B'],['C','D'],['E','F'],['G','H']].forEach(function (p) {
+      s.push('<rect x="' + X(4.5) + '" y="' + (Y(AISLE_Y[p[0]]) - 9) + '" width="' + (X(19) - X(4.5)) + '" height="' + (Y(AISLE_Y[p[1]]) - Y(AISLE_Y[p[0]]) + 18) + '" rx="4" fill="#eaf2ff"/>');
+    });
+    [-0.35, 1.75, 3.75, 5.75, 7.85].forEach(function (y) {
+      s.push('<rect x="' + X(4.5) + '" y="' + (Y(y) - 3) + '" width="' + (X(19) - X(4.5)) + '" height="6" rx="2" fill="#93b0dc" stroke="#7a9cd0"/>');
+    });
+    for (var c = 1; c <= MAX_COL; c++) s.push('<text x="' + X(c + 4) + '" y="78" font-size="10" text-anchor="middle" fill="#6b84ad">' + c + '</text>');
+    AISLES.forEach(function (a) {
+      var y = Y(AISLE_Y[a]);
+      s.push('<line x1="' + X(4) + '" y1="' + y + '" x2="' + X(19) + '" y2="' + y + '" stroke="#cddcf5" stroke-width="1.2"/>');
+      for (var c2 = 1; c2 <= MAX_COL; c2++) s.push('<rect x="' + (X(c2 + 4) - 3) + '" y="' + (y - 3) + '" width="6" height="6" rx="1" fill="#cddcf5"/>');
+      s.push('<text x="856" y="' + (y + 4) + '" font-size="12" font-weight="700" text-anchor="middle" fill="#1e40af">' + a + '</text>');
+    });
+    s.push('<line x1="' + X(4) + '" y1="84" x2="' + X(4) + '" y2="426" stroke="#9cc0f5" stroke-width="1.5" stroke-dasharray="5,4"/>');
+    s.push('<line x1="840" y1="84" x2="840" y2="426" stroke="#1e3a8a" stroke-width="3" stroke-dasharray="6,4"/>');
+    if (o.dimZone) {
+      var yy = o.dimZone === 2 ? [Y(3.75) + 3, Y(7.85) + 6] : [Y(-0.35) - 6, Y(3.75) - 3];
+      s.push('<rect x="' + (X(4) + 4) + '" y="' + yy[0] + '" width="' + (840 - X(4) - 2) + '" height="' + (yy[1] - yy[0]) + '" fill="#ffffff" opacity="0.75"/>');
+      s.push('<text x="' + X(11.5) + '" y="' + ((yy[0] + yy[1]) / 2 + 5) + '" font-size="15" text-anchor="middle" fill="#6b84ad">Zone ' + o.dimZone + ' – handled by the other picker</text>');
+    }
+
+    if (!route) {
+      s.push('<rect x="' + X(6) + '" y="' + (Y(o.dimZone === 2 ? 1.75 : 5.75) - 24) + '" width="' + (X(17) - X(6)) + '" height="48" rx="10" fill="#ffffff" stroke="#b7cdf3"/>');
+      s.push('<text x="' + X(11.5) + '" y="' + (Y(o.dimZone === 2 ? 1.75 : 5.75) + 6) + '" font-size="17" text-anchor="middle" fill="#1e40af" font-weight="700">No picks in this zone – 0.00 m</text>');
+    } else {
+      var P = route.pts.map(function (p) { return { x: X(p.x), y: Y(p.y) }; });
+      var O = offsetPath(P, 3);
+      s.push('<polyline points="' + O.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ') + '" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#' + id + ')"/>');
+      for (var i = 0; i < O.length - 1; i++) {
+        var a = O[i], b = O[i + 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 50) continue;
+        var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ux = dx / len, uy = dy / len, z = 6;
+        s.push('<polygon points="' + (mx + ux * z).toFixed(1) + ',' + (my + uy * z).toFixed(1) + ' ' + (mx - ux * z - uy * z * 0.8).toFixed(1) + ',' + (my - uy * z + ux * z * 0.8).toFixed(1) + ' ' + (mx - ux * z + uy * z * 0.8).toFixed(1) + ',' + (my - uy * z - ux * z * 0.8).toFixed(1) + '" fill="#2563eb"/>');
+      }
+      route.stops.forEach(function (sid, n) {
+        var L = LOC[sid], cx = X(L.x), cy = Y(L.y);
+        var firstOfPair = 'ACEG'.indexOf(L.aisle) >= 0;
+        s.push('<circle cx="' + cx + '" cy="' + cy + '" r="10" fill="#1e3a8a" stroke="#ffffff" stroke-width="2"/>');
+        s.push('<text x="' + cx + '" y="' + (cy + 4) + '" font-size="11" font-weight="700" text-anchor="middle" fill="#ffffff">' + (n + 1) + '</text>');
+        s.push('<text x="' + cx + '" y="' + (firstOfPair ? cy + 24 : cy - 15) + '" font-size="10" font-weight="600" text-anchor="middle" fill="#0f2a52" stroke="#ffffff" stroke-width="3" paint-order="stroke">' + sid + '</text>');
+      });
+    }
+    // packing station
+    var py = Y(o.packY);
+    s.push('<circle cx="80" cy="' + py + '" r="15" fill="#ffffff" stroke="#1d4ed8" stroke-width="4"/>');
+    s.push('<text x="80" y="' + (py + 5) + '" font-size="14" font-weight="700" text-anchor="middle" fill="#1d4ed8">P</text>');
+    s.push('<text x="80" y="' + (py + 32) + '" font-size="10" text-anchor="middle" fill="#1e3a8a">PACKING_01</text>');
+    // legend panel
+    s.push('<rect x="880" y="100" width="300" height="380" rx="10" fill="#f5f9ff" stroke="#cfe0fb"/>');
+    s.push('<text x="898" y="126" font-size="14" font-weight="700" fill="#1e40af">Route sequence</text>');
+    var items = [{ n: 'P', t: 'Start at PACKING_01' }];
+    if (route) route.stops.forEach(function (sid, n) { items.push({ n: String(n + 1), t: sid + '  ×' + route.locQty[sid] }); });
+    items.push({ n: 'P', t: route ? 'Return to PACKING_01' : 'No picks – no trip needed' });
+    var twoCol = items.length > 16, perCol = twoCol ? Math.ceil(Math.min(items.length, 32) / 2) : items.length;
+    var shown = items.slice(0, 32);
+    shown.forEach(function (it, i) {
+      var col = twoCol ? Math.floor(i / perCol) : 0, r = twoCol ? i % perCol : i;
+      var x0 = 900 + col * 140, y0 = 150 + r * 20;
+      s.push('<circle cx="' + x0 + '" cy="' + (y0 - 4) + '" r="8" fill="' + (it.n === 'P' ? '#ffffff' : '#1e3a8a') + '" stroke="' + (it.n === 'P' ? '#1d4ed8' : '#ffffff') + '" stroke-width="2"/>');
+      s.push('<text x="' + x0 + '" y="' + (y0 - 0.5) + '" font-size="9" font-weight="700" text-anchor="middle" fill="' + (it.n === 'P' ? '#1d4ed8' : '#ffffff') + '">' + it.n + '</text>');
+      s.push('<text x="' + (x0 + 14) + '" y="' + y0 + '" font-size="11.5" fill="#0f2a52">' + esc(it.t) + '</text>');
+    });
+    if (items.length > 32) s.push('<text x="898" y="470" font-size="11" fill="#4b6390">…and ' + (items.length - 32) + ' more (see the step table)</text>');
+    s.push('<text x="898" y="' + (items.length > 32 ? 455 : 468) + '" font-size="13" font-weight="700" fill="#1e40af">Total: ' + m2(dist) + '</text>');
+    // key
+    var ky = 470;
+    s.push('<line x1="80" y1="' + ky + '" x2="110" y2="' + ky + '" stroke="#2563eb" stroke-width="3.5"/><text x="118" y="' + (ky + 4) + '" font-size="11.5" fill="#33507f">Walking route</text>');
+    s.push('<circle cx="230" cy="' + ky + '" r="8" fill="#1e3a8a"/><text x="244" y="' + (ky + 4) + '" font-size="11.5" fill="#33507f">Pick stop (in order)</text>');
+    s.push('<rect x="380" y="' + (ky - 7) + '" width="22" height="14" fill="#eaf2ff" stroke="#cfe0fb"/><text x="410" y="' + (ky + 4) + '" font-size="11.5" fill="#33507f">Partner aisles (can step across)</text>');
+    s.push('<rect x="80" y="' + (ky + 22) + '" width="30" height="6" fill="#93b0dc"/><text x="118" y="' + (ky + 29) + '" font-size="11.5" fill="#33507f">Racking (no crossing)</text>');
+    s.push('<line x1="250" y1="' + (ky + 25) + '" x2="280" y2="' + (ky + 25) + '" stroke="#1e3a8a" stroke-width="3" stroke-dasharray="6,4"/><text x="288" y="' + (ky + 29) + '" font-size="11.5" fill="#33507f">Closed rear wall</text>');
+    s.push('<rect x="380" y="' + (ky + 18) + '" width="22" height="14" fill="#3b82f6" opacity="0.15"/><text x="410" y="' + (ky + 29) + '" font-size="11.5" fill="#33507f">Front cross-aisle</text>');
+    s.push('</svg>');
+    return s.join('');
+  }
+
+  // ---------- Settings ----------
+  function readSettings() {
+    function num(id, def, min) { var v = Number($(id).value); return isFinite(v) && v >= min ? v : def; }
+    return { walk: num('pWalk', 1, 0.01), pick: num('pPick', 10, 0), pack: num('pPack', 20, 0),
+             pickers: Math.max(1, Math.round(num('pPickers', 2, 1))), packY: Math.min(7.5, num('pPackY', 3.75, 0)),
+             max: ($('pMax').value.trim() !== '' && Number($('pMax').value) >= 1) ? Math.floor(Number($('pMax').value)) : 0 };
+  }
+
+  // ---------- Analysis per order ----------
+  var STATE = { orders: [], S: null, current: 0, svgs: {} };
+
+  function analyse(order, S) {
+    var all = {}, z = { 1: {}, 2: {} }, units = { all: 0, 1: 0, 2: 0 };
+    order.rows.forEach(function (r) {
+      if (!r.valid) return;
+      var L = LOC[r.loc];
+      all[r.loc] = (all[r.loc] || 0) + r.qty;
+      z[L.zone][r.loc] = (z[L.zone][r.loc] || 0) + r.qty;
+      units.all += r.qty; units[L.zone] += r.qty;
+    });
+    order.units = units;
+    order.discrete = planTrips(all, S);
+    order.z1 = planTrips(z[1], S);
+    order.z2 = planTrips(z[2], S);
+    var d = order.discrete ? order.discrete.dist : 0, d1 = order.z1 ? order.z1.dist : 0, d2 = order.z2 ? order.z2.dist : 0;
+    order.dDist = d; order.zDist = d1 + d2;
+    var t1 = d1 / S.walk + units[1] * S.pick, t2 = d2 / S.walk + units[2] * S.pick;
+    order.dTime = d / S.walk + units.all * S.pick + (order.discrete ? S.pack : 0);
+    order.zTime = (S.pickers >= 2 ? Math.max(t1, t2) : t1 + t2) + (order.discrete ? S.pack : 0);
+    order.t1 = t1; order.t2 = t2;
+  }
+
+  function run() {
+    var msgs = $('messages'); msgs.innerHTML = '';
+    var parsed = parsePicklist($('picklist').value);
+    var validCount = parsed.rows.filter(function (r) { return r.valid; }).length;
+    if (parsed.problems.length) {
+      msgs.innerHTML = '<div class="msg ' + (validCount ? 'warn' : 'err') + '"><b>' + (validCount ? 'Please check these lines:' : 'Nothing to plan yet.') + '</b><br>' +
+        parsed.problems.slice(0, 15).join('<br>') + (parsed.problems.length > 15 ? '<br>…and ' + (parsed.problems.length - 15) + ' more.' : '') + '</div>';
+    }
+    if (!validCount) { $('results').style.display = 'none'; return; }
+    var S = readSettings();
+    var orders = [], byId = {};
+    var batch = $('asBatch').checked;
+    parsed.rows.forEach(function (r) {
+      var key = batch ? 'Combined batch' : (r.order || '(no order name)');
+      if (!byId[key]) { byId[key] = { id: key, rows: [] }; orders.push(byId[key]); }
+      byId[key].rows.push(r);
+    });
+    orders.forEach(function (o) { analyse(o, S); });
+    STATE = { orders: orders, S: S, current: 0, svgs: {} };
+
+    // overview
+    function trips(p) { return p && p.trips.length > 1 ? '<br><span class="muted">' + p.trips.length + ' trips</span>' : ''; }
+    var tot = { d: 0, z: 0, dt: 0, zt: 0, items: 0 };
+    var html = '<tr><th>Order</th><th class="num">Lines</th><th class="num">Items</th><th class="num">Discrete distance</th><th class="num">Zone 1</th><th class="num">Zone 2</th><th class="num">Zone total</th><th class="num">Discrete time*</th><th class="num">Zone time*</th></tr>';
+    orders.forEach(function (o, i) {
+      tot.d += o.dDist; tot.z += o.zDist; tot.dt += o.dTime; tot.zt += o.zTime; tot.items += o.units.all;
+      var bad = o.rows.filter(function (r) { return !r.valid; }).length;
+      html += '<tr data-i="' + i + '" style="cursor:pointer"><td><b>' + esc(o.id) + '</b>' + (bad ? ' <span class="pill">' + bad + ' line' + (bad > 1 ? 's' : '') + ' skipped</span>' : '') + '</td><td class="num">' + o.rows.length + '</td><td class="num">' + o.units.all + '</td><td class="num">' + m2(o.dDist) + trips(o.discrete) + '</td><td class="num">' + (o.z1 ? m2(o.z1.dist) : '0.00 m') + trips(o.z1) + '</td><td class="num">' + (o.z2 ? m2(o.z2.dist) : '0.00 m') + trips(o.z2) + '</td><td class="num">' + m2(o.zDist) + '</td><td class="num">' + fmtT(o.dTime) + '</td><td class="num">' + fmtT(o.zTime) + '</td></tr>';
+    });
+    if (orders.length > 1) html += '<tr class="total"><td>All orders</td><td class="num"></td><td class="num">' + tot.items + '</td><td class="num">' + m2(tot.d) + '</td><td></td><td></td><td class="num">' + m2(tot.z) + '</td><td class="num">' + fmtT(tot.dt) + '</td><td class="num">' + fmtT(tot.zt) + '</td></tr>';
+    $('overview').innerHTML = html;
+    Array.prototype.forEach.call($('overview').querySelectorAll('tr[data-i]'), function (tr) {
+      tr.addEventListener('click', function () { showOrder(Number(tr.getAttribute('data-i')), true); });
+    });
+    var diff = tot.z - tot.d;
+    $('overviewNote').innerHTML = (S.max ? 'Each trip visits at most <b>' + S.max + ' bins</b>; longer routes were split into extra trips back to the packing station. ' : '') + '* Time for one order from first step to packed: walking at ' + S.walk + ' m/s, ' + S.pick + ' s per item picked and ' + S.pack + ' s packing. ' +
+      (S.pickers >= 2 ? 'In zone picking the two zone pickers work <b>at the same time</b>, so the slower zone sets the time.' : 'With only 1 picker, the two zone trips are done one after the other.') +
+      ' Click any row to open that order. ' +
+      (diff > 0.005 ? 'Overall, zone picking walks <b>' + m2(diff) + ' more</b> than discrete picking, ' : diff < -0.005 ? 'Overall, zone picking walks <b>' + m2(-diff) + ' less</b> than discrete picking, ' : 'Overall, both methods walk the same distance, ') +
+      (tot.zt < tot.dt ? 'but finishes about <b>' + fmtT(tot.dt - tot.zt) + ' sooner</b> in total.' : tot.zt > tot.dt ? 'and takes about <b>' + fmtT(tot.zt - tot.dt) + ' longer</b> in total.' : 'and takes about the same time.');
+
+    $('tabs').innerHTML = orders.map(function (o, i) { return '<button data-i="' + i + '">' + esc(o.id) + '</button>'; }).join('');
+    Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () { showOrder(Number(b.getAttribute('data-i')), false); });
+    });
+
+    $('results').style.display = 'block';
+    if (!parsed.problems.length) msgs.innerHTML = '<div class="msg ok">Routes worked out for ' + orders.length + ' order' + (orders.length > 1 ? 's' : '') + '. Scroll down to see the results.</div>';
+    showOrder(0, false);
+    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function stepTable(route) {
+    return '<div class="tablewrap"><table><tr><th>#</th><th>Start (X, Y)</th><th>End (X, Y)</th><th>What to do</th><th class="num">Leg</th><th class="num">Running total</th></tr>' +
+      route.legs.map(function (l, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + coord(l.from) + '</td><td>' + coord(l.to) + '</td><td>' + esc(l.action) + '</td><td class="num">' + m2(l.dist) + '</td><td class="num">' + m2(l.cum) + '</td></tr>';
+      }).join('') +
+      '<tr class="total"><td colspan="4">Total travel distance</td><td class="num"></td><td class="num">' + m2(route.dist) + '</td></tr></table></div>';
+  }
+
+  function methodBlock(key, title, sub, plan, orderId, units, scope, dimZone, cls) {
+    var n = plan ? plan.trips.length : 0;
+    var h = '<section class="card method ' + (cls || '') + '"><div class="methodhead"><div><h3>' + esc(title) + '</h3><div class="muted">' + sub + '</div></div><div style="text-align:right"><div class="bigdist">' + (plan ? m2(plan.dist) : '0.00 m') + '</div>' + (n > 1 ? '<div class="muted">' + n + ' trips added together</div>' : '') + '</div></div>';
+    if (!plan) return h + '<div class="empty" style="margin-top:12px"><b>No picks in this zone</b> – travel distance 0.00 m, no trip needed.</div></section>';
+    plan.trips.forEach(function (route, t) {
+      var k = key + '_' + t, u = 0;
+      route.stops.forEach(function (id) { u += route.locQty[id]; });
+      var svg = drawMap(route, { strategy: title + (n > 1 ? ' – trip ' + (t + 1) + ' of ' + n : ''), orderId: orderId, units: u, scope: scope, packY: STATE.S.packY, dimZone: dimZone });
+      STATE.svgs[k] = svg;
+      if (n > 1) h += '<h3 style="margin-top:18px">Trip ' + (t + 1) + ' of ' + n + ' – ' + m2(route.dist) + '</h3>';
+      h += '<div class="path"><b>Path:</b> PACKING_01 → ' + route.stops.join(' → ') + ' → PACKING_01</div>';
+      h += '<div class="map">' + svg + '</div>';
+      h += '<div class="row"><button class="secondary small" data-copy="' + k + '">Copy map picture code (SVG)</button><span class="muted" id="cp-' + k + '"></span></div>';
+      h += '<details style="margin-top:10px"><summary>Step-by-step route' + (n > 1 ? ' for trip ' + (t + 1) : '') + ' (' + route.legs.length + ' legs)</summary>' + stepTable(route) + '</details>';
+    });
+    return h + '</section>';
+  }
+
+  function tcN(n) { return n + ' trip' + (n !== 1 ? 's' : ''); }
+  function tc(p) { return tcN(p ? p.trips.length : 0); }
+  function tc2(a, b) { return tcN((a ? a.trips.length : 0) + (b ? b.trips.length : 0)); }
+  function showOrder(i, scroll) {
+    STATE.current = i;
+    var o = STATE.orders[i], S = STATE.S;
+    Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (b) { b.classList.toggle('active', Number(b.getAttribute('data-i')) === i); });
+    Array.prototype.forEach.call($('overview').querySelectorAll('tr[data-i]'), function (tr) { tr.classList.toggle('sel', Number(tr.getAttribute('data-i')) === i); });
+
+    var h = '<section class="card"><h2>' + esc(o.id) + ' – summary</h2><div class="stats">' +
+      '<div class="stat"><div class="label">Discrete picking (' + tc(o.discrete) + ')</div><div class="value">' + m2(o.dDist) + '</div><div class="sub">about ' + fmtT(o.dTime) + ' until packed</div></div>' +
+      '<div class="stat"><div class="label">Zone picking (' + tc2(o.z1, o.z2) + ')</div><div class="value">' + m2(o.zDist) + '</div><div class="sub">Zone 1: ' + m2(o.z1 ? o.z1.dist : 0) + ' · Zone 2: ' + m2(o.z2 ? o.z2.dist : 0) + '</div></div>' +
+      '<div class="stat highlight"><div class="label">Difference in walking</div><div class="value">' + (o.zDist >= o.dDist ? '+' : '−') + m2(Math.abs(o.zDist - o.dDist)) + '</div><div class="sub">zone picking ' + (o.zDist > o.dDist + 0.005 ? 'walks further' : o.zDist < o.dDist - 0.005 ? 'walks less' : 'walks the same') + '</div></div>' +
+      '<div class="stat"><div class="label">Time until packed</div><div class="value">' + fmtT(o.zTime) + '</div><div class="sub">with zone picking (' + (o.zTime < o.dTime ? fmtT(o.dTime - o.zTime) + ' faster' : o.zTime > o.dTime ? fmtT(o.zTime - o.dTime) + ' slower' : 'same') + ')</div></div></div>';
+    h += '<h3>Pick list summary</h3><div class="tablewrap"><table><tr><th>Line</th><th>Item / SKU</th><th class="num">Qty</th><th>Location</th><th>Aisle</th><th class="num">Column</th><th class="num">X (m)</th><th class="num">Y (m)</th><th>Zone</th>' + (STATE.orders[0].id === 'Combined batch' ? '<th>Order</th>' : '') + '</tr>';
+    o.rows.forEach(function (r) {
+      var L = r.valid ? LOC[r.loc] : null;
+      h += '<tr' + (r.valid ? '' : ' class="bad"') + '><td>' + r.line + '</td><td>' + (r.sku ? esc(r.sku) : '<span class="muted">—</span>') + '</td><td class="num">' + r.qty + '</td><td>' + (L ? L.id : esc(r.locRaw || '—')) + '</td>' +
+        (L ? '<td>' + L.aisle + '</td><td class="num">' + L.col + '</td><td class="num">' + n2(L.x) + '</td><td class="num">' + n2(L.y) + '</td><td>Zone ' + L.zone + '</td>'
+           : '<td colspan="5">Not used: ' + esc(r.why) + '</td>') +
+        (STATE.orders[0].id === 'Combined batch' ? '<td>' + esc(r.order) + '</td>' : '') + '</tr>';
+    });
+    h += '</table></div></section>';
+
+    h += methodBlock('d', 'Method A – Discrete picking (one picker)', 'One picker collects every item in Zone 1 then Zone 2, then returns to packing.', o.discrete, o.id, o.units.all, 'All zones · aisles A–H', 0, '');
+    h += methodBlock('z1', 'Method B – Zone picking: Zone 1', 'Picker 1 collects only the items in aisles A–D. Picking + walking time: ' + fmtT(o.t1) + '.', o.z1, o.id, o.units[1], 'Zone 1 only · aisles A–D', 2, 'zone');
+    h += methodBlock('z2', 'Method B – Zone picking: Zone 2', 'Picker 2 collects only the items in aisles E–H. Picking + walking time: ' + fmtT(o.t2) + '.', o.z2, o.id, o.units[2], 'Zone 2 only · aisles E–H', 1, 'zone');
+    $('detail').innerHTML = h;
+
+    Array.prototype.forEach.call($('detail').querySelectorAll('button[data-copy]'), function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-copy'), note = $('cp-' + k);
+        try {
+          navigator.clipboard.writeText(STATE.svgs[k]).then(function () { note.textContent = 'Copied. Paste it into a file ending in .svg to save the picture.'; },
+            function () { note.textContent = 'Copying is not allowed here, sorry.'; });
+        } catch (e) { note.textContent = 'Copying is not allowed here, sorry.'; }
+      });
+    });
+    if (scroll) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('runBtn').addEventListener('click', run);
+  $('asBatch').addEventListener('change', function () { if ($('picklist').value.trim()) run(); });
+  $('exampleBtn').addEventListener('click', function () { $('picklist').value = EXAMPLE; run(); });
+  $('clearBtn').addEventListener('click', function () { $('picklist').value = ''; $('messages').innerHTML = ''; $('results').style.display = 'none'; });
+  $('fileIn').addEventListener('change', function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () { $('picklist').value = r.result; run(); };
+    r.readAsText(f);
+    e.target.value = '';
+  });
+})();
+</script>
+</body>
+</html>

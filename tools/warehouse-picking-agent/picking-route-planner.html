@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picking Route Planner – One Order at a Time vs All Together</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #f0f6ff; color: #0f2a52; line-height: 1.45; }
+  header { background: #1d4ed8; color: #fff; padding: 22px 24px; }
+  header h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  header p { margin: 0; opacity: .92; max-width: 900px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 60px; }
+  .card { background: #fff; border: 1px solid #cfe0fb; border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(29,78,216,.06); }
+  h2 { margin: 0 0 10px; font-size: 1.2rem; color: #1e40af; }
+  h3 { margin: 14px 0 8px; font-size: 1.02rem; color: #1e40af; }
+  .muted { color: #4b6390; font-size: .92rem; }
+  textarea { width: 100%; min-height: 170px; font-family: Consolas, monospace; font-size: .92rem; padding: 10px; border: 1px solid #b7cdf3; border-radius: 8px; resize: vertical; color: #0f2a52; }
+  textarea:focus, input:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  button, .filebtn { background: #1d4ed8; color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: .97rem; cursor: pointer; font-family: inherit; }
+  button:hover, .filebtn:hover { background: #1e40af; }
+  button.secondary, .filebtn.secondary { background: #fff; color: #1d4ed8; border: 1px solid #1d4ed8; }
+  button.secondary:hover, .filebtn.secondary:hover { background: #eff5ff; }
+  button.big { font-size: 1.05rem; padding: 12px 26px; font-weight: 600; }
+  input[type=file] { display: none; }
+  details > summary { cursor: pointer; color: #1d4ed8; font-weight: 600; padding: 4px 0; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 18px; margin-top: 10px; }
+  .settings label { display: block; font-size: .92rem; }
+  .settings input { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #b7cdf3; border-radius: 6px; font-size: .95rem; }
+  .msg { margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: .93rem; }
+  .msg.warn { background: #fff8e6; border: 1px solid #f3d27a; color: #6b4e00; }
+  .msg.err { background: #fdecec; border: 1px solid #f2a9a9; color: #8a1c1c; }
+  .msg.ok { background: #eaf2ff; border: 1px solid #b7cdf3; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .stat { border-radius: 12px; padding: 16px; border: 1px solid #cfe0fb; background: #f7faff; }
+  .stat .label { font-size: .9rem; color: #4b6390; }
+  .stat .value { font-size: 1.9rem; font-weight: 700; color: #1d4ed8; }
+  .stat .sub { font-size: .88rem; color: #4b6390; }
+  .stat.highlight { background: #1d4ed8; border-color: #1d4ed8; }
+  .stat.highlight .label, .stat.highlight .sub, .stat.highlight .value { color: #fff; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e1ebfb; vertical-align: top; }
+  th { background: #eaf2ff; color: #1e40af; font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tr.total td { font-weight: 700; background: #f5f9ff; }
+  .tablewrap { overflow-x: auto; }
+  .map svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: .9rem; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .swline { width: 26px; height: 4px; border-radius: 2px; display: inline-block; }
+  .swbox { width: 18px; height: 12px; display: inline-block; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 16px; }
+  @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
+  .panel { border: 1px solid #cfe0fb; border-radius: 10px; padding: 12px; background: #fbfdff; }
+  .panel h3 { margin-top: 0; }
+  .stoplist { font-size: .88rem; color: #33507f; margin-top: 6px; }
+  .pill { display: inline-block; background: #eaf2ff; color: #1e40af; border-radius: 999px; padding: 1px 9px; margin: 2px 3px 2px 0; font-size: .85rem; }
+  code { background: #eaf2ff; padding: 1px 5px; border-radius: 4px; }
+  ul.rules li { margin-bottom: 5px; }
+  #results { display: none; }
+  .homeLink { display: block; color: #fff; opacity: .9; font-size: 13px; font-weight: 600; text-decoration: none; margin-bottom: 4px; }
+  .homeLink:hover { opacity: 1; text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <a class="homeLink" href="../../index.html">← All tools</a>
+  <h1>Picking Route Planner</h1>
+  <p>Compare walking each customer order separately (<b>discrete picking</b>) with collecting all orders in one combined trip (<b>batch picking</b>). Add a pick list, press the button, and see the shortest routes, distances and times.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Add your pick list</h2>
+    <p class="muted">One line per item: <b>Order</b>, <b>Bin location</b>, and (optional) <b>Quantity</b>. You can paste from a spreadsheet, upload a CSV file, or try the example.</p>
+    <textarea id="picklist" spellcheck="false" placeholder="Order_ID,Location_ID,Quantity&#10;ORD-001,A-03,1&#10;ORD-001,D-07,2&#10;ORD-002,E-05,1"></textarea>
+    <div class="row">
+      <label class="filebtn secondary" for="fileIn">Upload a CSV file</label>
+      <input type="file" id="fileIn" accept=".csv,.txt,text/csv,text/plain">
+      <button class="secondary" id="exampleBtn">Use example list</button>
+      <button class="secondary" id="clearBtn">Clear</button>
+    </div>
+
+    <details style="margin-top:14px">
+      <summary>Warehouse settings (optional)</summary>
+      <p class="muted">These are already filled in from your operational parameters file. Change any number and press the button again.</p>
+      <div class="settings">
+        <label>Walking speed (metres per second)<input type="number" id="pWalk" min="0.1" step="0.1" value="1"></label>
+        <label>Time to pick one item (seconds)<input type="number" id="pPick" min="0" step="1" value="10"></label>
+        <label>Packing time per order (seconds)<input type="number" id="pPack" min="0" step="1" value="20"></label>
+        <label>Sorting time per item – combined trip only (seconds)<input type="number" id="pSort" min="0" step="1" value="15"></label>
+        <label>Number of pickers<input type="number" id="pPickers" min="1" step="1" value="2"></label>
+        <label>Number of packers<input type="number" id="pPackers" min="1" step="1" value="1"></label>
+        <label>Packing desk position from the top wall (metres)<input type="number" id="pPackY" min="0" max="7.5" step="0.25" value="3.75"></label>
+        <label>Most bin stops in one trip (leave empty for no limit)<input type="number" id="pMax" min="1" step="1" placeholder="No limit"></label>
+      </div>
+    </details>
+
+    <details style="margin-top:6px">
+      <summary>How the routes are worked out</summary>
+      <ul class="rules muted">
+        <li>Every trip starts and ends at the <b>packing desk</b> (left side of the map).</li>
+        <li>Pickers move between aisles only along the <b>front walkway</b> (1 m in front of the shelves).</li>
+        <li>Aisles come in partner pairs: <b>A–B, C–D, E–F, G–H</b>. A picker may step straight across between partner aisles at any point. Between any other aisles the shelving is solid.</li>
+        <li>The back wall is closed, so a picker goes in to the furthest bin needed and walks back out to the front walkway.</li>
+        <li>Distance is measured along the aisles and walkway (no diagonal shortcuts). The planner tries every possible aisle order and picks the shortest.</li>
+        <li><b>Stop limit:</b> if you set a most-stops-per-trip limit, any route with more bins than that is split into extra trips. Each trip takes the next bins along the route and returns to the packing desk.</li>
+        <li><b>One order at a time:</b> one separate trip per order. <b>All together:</b> one trip that collects every item, then the items are sorted into their orders.</li>
+      </ul>
+    </details>
+
+    <div class="row" style="margin-top:16px">
+      <button class="big" id="runBtn">Work out the routes</button>
+    </div>
+    <div id="messages"></div>
+  </section>
+
+  <div id="results">
+    <section class="card">
+      <h2>2. Results at a glance</h2>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="card">
+      <h2>3. Side-by-side comparison</h2>
+      <div class="tablewrap"><table id="compareTable"></table></div>
+      <p class="muted" id="timeNote"></p>
+    </section>
+
+    <section class="card">
+      <h2>4. Map – all orders in one combined trip</h2>
+      <div class="map" id="batchMap"></div>
+      <div class="legend" id="batchLegend"></div>
+    </section>
+
+    <section class="card">
+      <h2>5. Maps – one order at a time</h2>
+      <div class="grid2" id="discreteMaps"></div>
+    </section>
+
+    <section class="card">
+      <h2>6. Step-by-step directions</h2>
+      <p class="muted">Open any trip to see each walk between stops and the running total.</p>
+      <div id="steps"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  // ---------- Warehouse layout (from Warehouse_layout.csv) ----------
+  var AISLE_Y = { A: 0, B: 1.5, C: 2, D: 3.5, E: 4, F: 5.5, G: 6, H: 7.5 };
+  var PARTNER = { A: 'B', B: 'A', C: 'D', D: 'C', E: 'F', F: 'E', G: 'H', H: 'G' };
+  var AISLES = ['A','B','C','D','E','F','G','H'];
+  var PACK_X = 0, FRONT_X = 4, MAX_COL = 15;
+  var LOC = {};
+  AISLES.forEach(function (a) {
+    for (var c = 1; c <= MAX_COL; c++) {
+      var id = a + '-' + (c < 10 ? '0' : '') + c;
+      LOC[id] = { id: id, aisle: a, col: c, x: c + 4, y: AISLE_Y[a], zone: ('ABCD'.indexOf(a) >= 0 ? 'Zone 1' : 'Zone 2') };
+    }
+  });
+
+  var EXAMPLE = [
+    'Order_ID,Location_ID,Quantity',
+    'ORD-001,A-03,1', 'ORD-001,B-12,2', 'ORD-001,D-07,1',
+    'ORD-002,C-02,1', 'ORD-002,E-05,1', 'ORD-002,F-14,1',
+    'ORD-003,A-10,1', 'ORD-003,G-09,2', 'ORD-003,H-04,1',
+    'ORD-004,B-06,1', 'ORD-004,E-12,1'
+  ].join('\n');
+
+  var COLORS = ['#1d4ed8', '#0891b2', '#7c3aed', '#0d9488', '#db2777', '#ea580c', '#4f46e5', '#65a30d', '#0369a1', '#9333ea'];
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmtM(m) { return (Math.round(m * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' m'; }
+  function fmtT(s) {
+    s = Math.round(s);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    if (h) return h + ' h ' + m + ' min';
+    if (m) return m + ' min ' + r + ' s';
+    return r + ' s';
+  }
+  function near(a, b) { return Math.abs(a - b) < 1e-9; }
+  function aisleAt(y) { for (var i = 0; i < AISLES.length; i++) if (near(AISLE_Y[AISLES[i]], y)) return AISLES[i]; return null; }
+
+  // ---------- Reading the pick list ----------
+  function normLoc(raw) {
+    var m = String(raw).trim().toUpperCase().match(/^([A-H])\s*[-_ ]?\s*0*(\d{1,2})$/);
+    if (!m) return null;
+    var c = parseInt(m[2], 10);
+    if (c < 1 || c > MAX_COL) return null;
+    return m[1] + '-' + (c < 10 ? '0' : '') + c;
+  }
+  function splitLine(line) {
+    var delim = line.indexOf('\t') >= 0 ? '\t' : (line.indexOf(',') >= 0 ? ',' : (line.indexOf(';') >= 0 ? ';' : null));
+    var parts = delim ? line.split(delim) : line.trim().split(/\s+/);
+    return parts.map(function (p) { return p.trim().replace(/^"|"$/g, ''); });
+  }
+  function parsePicklist(text) {
+    var lines = text.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim() !== ''; });
+    var problems = [], items = [];
+    if (!lines.length) return { items: items, problems: ['The pick list is empty. Paste some lines or press "Use example list".'] };
+    var first = splitLine(lines[0]);
+    var iO = 0, iL = 1, iQ = 2, start = 0;
+    var hasHeader = first.some(function (c) { return /order|location|bin|loc|qty|quantity|sku/i.test(c); }) && !normLoc(first[1] || '');
+    if (hasHeader) {
+      start = 1; iO = -1; iL = -1; iQ = -1;
+      first.forEach(function (c, i) {
+        if (iO < 0 && /order/i.test(c)) iO = i;
+        else if (iL < 0 && /loc|bin/i.test(c)) iL = i;
+        else if (iQ < 0 && /qty|quant|units?$/i.test(c)) iQ = i;
+      });
+      if (iO < 0 || iL < 0) return { items: [], problems: ['Could not find an "Order" column and a "Location" column in the first line. Please check the column names.'] };
+    }
+    for (var n = start; n < lines.length; n++) {
+      var cells = splitLine(lines[n]);
+      var order = (cells[iO] || '').trim();
+      var rawLoc = cells[iL] || '';
+      var loc = normLoc(rawLoc);
+      var qty = 1;
+      if (iQ >= 0 && cells[iQ] !== undefined && cells[iQ] !== '') {
+        qty = Number(cells[iQ]);
+        if (!(qty > 0)) { problems.push('Line ' + (n + 1) + ': quantity "' + esc(cells[iQ]) + '" is not a number above zero, so 1 was used.'); qty = 1; }
+      }
+      if (!order) { problems.push('Line ' + (n + 1) + ': no order name, so the line was skipped.'); continue; }
+      if (!loc) { problems.push('Line ' + (n + 1) + ': bin "' + esc(rawLoc) + '" is not in this warehouse (bins run from A-01 to H-15), so the line was skipped.'); continue; }
+      items.push({ order: order, loc: loc, qty: qty });
+    }
+    return { items: items, problems: problems };
+  }
+
+  // ---------- Route planning ----------
+  function permutations(arr) {
+    if (arr.length <= 1) return [arr.slice()];
+    var out = [];
+    arr.forEach(function (x, i) {
+      var rest = arr.slice(0, i).concat(arr.slice(i + 1));
+      permutations(rest).forEach(function (p) { out.push([x].concat(p)); });
+    });
+    return out;
+  }
+
+  function planRoute(locIds, packY) {
+    var groups = {};
+    locIds.forEach(function (id) {
+      var L = LOC[id];
+      var key = [L.aisle, PARTNER[L.aisle]].sort().join('');
+      if (!groups[key]) groups[key] = { key: key, byAisle: {} };
+      (groups[key].byAisle[L.aisle] = groups[key].byAisle[L.aisle] || []).push(L);
+    });
+    var list = Object.keys(groups).sort().map(function (k) {
+      var g = groups[k];
+      g.aisles = Object.keys(g.byAisle).sort();
+      var xs = [];
+      g.aisles.forEach(function (a) { g.byAisle[a].forEach(function (L) { xs.push(L.x); }); });
+      g.xmax = Math.max.apply(null, xs);
+      var a0 = g.aisles[0], a1 = g.aisles[1];
+      g.inside = 2 * (g.xmax - FRONT_X) + (a1 ? Math.abs(AISLE_Y[a0] - AISLE_Y[a1]) : 0);
+      g.options = a1 ? [[a0, a1], [a1, a0]] : [[a0, a0]];
+      return g;
+    });
+
+    var best = null;
+    permutations(list).forEach(function (perm) {
+      (function rec(i, cur, d, choice) {
+        if (i === perm.length) {
+          var tot = d + Math.abs(cur - packY) + (FRONT_X - PACK_X);
+          if (!best || tot < best.d - 1e-9) best = { d: tot, seq: choice.slice() };
+          return;
+        }
+        perm[i].options.forEach(function (o) {
+          choice.push({ g: perm[i], en: o[0], ex: o[1] });
+          rec(i + 1, AISLE_Y[o[1]], d + Math.abs(cur - AISLE_Y[o[0]]) + perm[i].inside, choice);
+          choice.pop();
+        });
+      })(0, packY, FRONT_X - PACK_X, []);
+    });
+
+    // Build the walking path
+    var pts = [{ x: PACK_X, y: packY, stop: 'PACK' }, { x: FRONT_X, y: packY }];
+    best.seq.forEach(function (s) {
+      var ye = AISLE_Y[s.en], yx = AISLE_Y[s.ex];
+      pts.push({ x: FRONT_X, y: ye });
+      (s.g.byAisle[s.en] || []).slice().sort(function (a, b) { return a.x - b.x; })
+        .forEach(function (L) { pts.push({ x: L.x, y: ye, stop: L.id }); });
+      pts.push({ x: s.g.xmax, y: ye });
+      if (s.ex !== s.en) {
+        pts.push({ x: s.g.xmax, y: yx });
+        s.g.byAisle[s.ex].slice().sort(function (a, b) { return b.x - a.x; })
+          .forEach(function (L) { pts.push({ x: L.x, y: yx, stop: L.id }); });
+      }
+      pts.push({ x: FRONT_X, y: yx });
+    });
+    pts.push({ x: FRONT_X, y: packY });
+    pts.push({ x: PACK_X, y: packY, stop: 'PACK' });
+
+    var clean = [];
+    pts.forEach(function (p) {
+      var l = clean[clean.length - 1];
+      if (l && near(l.x, p.x) && near(l.y, p.y)) { if (p.stop && !l.stop) l.stop = p.stop; return; }
+      clean.push({ x: p.x, y: p.y, stop: p.stop });
+    });
+    // Remove pass-through points that sit in the middle of a straight line (not stops)
+    var pts2 = [clean[0]];
+    for (var i = 1; i < clean.length - 1; i++) {
+      var a = pts2[pts2.length - 1], b = clean[i], c = clean[i + 1];
+      var straight = (near(a.y, b.y) && near(b.y, c.y) && (b.x - a.x) * (c.x - b.x) > 0) ||
+                     (near(a.x, b.x) && near(b.x, c.x) && (b.y - a.y) * (c.y - b.y) > 0);
+      if (straight && !b.stop) continue;
+      pts2.push(b);
+    }
+    pts2.push(clean[clean.length - 1]);
+
+    var dist = 0;
+    for (var j = 1; j < pts2.length; j++) dist += Math.abs(pts2[j].x - pts2[j - 1].x) + Math.abs(pts2[j].y - pts2[j - 1].y);
+    var stops = pts2.filter(function (p) { return p.stop && p.stop !== 'PACK'; }).map(function (p) { return p.stop; });
+    return { pts: pts2, dist: dist, stops: stops, legs: buildLegs(pts2) };
+  }
+
+  function describe(a, b) {
+    if (near(a.y, b.y)) {
+      if (Math.max(a.x, b.x) <= FRONT_X + 1e-9) return b.x < a.x ? 'back to the packing desk' : 'from the packing desk to the front walkway';
+      var L = aisleAt(a.y);
+      if (b.x > a.x) return 'along aisle ' + L;
+      if (near(b.x, FRONT_X)) return 'back out of aisle ' + L + ' to the front walkway';
+      return 'back along aisle ' + L;
+    }
+    if (near(a.x, FRONT_X)) {
+      var t = aisleAt(b.y);
+      return t ? 'along the front walkway to aisle ' + t : 'along the front walkway';
+    }
+    return 'step across from aisle ' + aisleAt(a.y) + ' to aisle ' + aisleAt(b.y) + ' at column ' + (b.x - 4);
+  }
+  function buildLegs(pts) {
+    var res = [], from = 'Packing desk', d = 0, ph = [];
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i];
+      d += Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+      var p = describe(a, b);
+      if (ph[ph.length - 1] !== p) ph.push(p);
+      if (b.stop) {
+        var to = b.stop === 'PACK' ? 'Packing desk' : b.stop;
+        res.push({ from: from, to: to, dist: d, how: ph.join(', then ') });
+        from = to; d = 0; ph = [];
+      }
+    }
+    return res;
+  }
+
+  // ---------- Drawing ----------
+  function sx(x) { return 70 + x * 54; }
+  function sy(y) { return 72 + y * 52; }
+
+  function offsetPath(P, OFF) {
+    var segs = [];
+    for (var i = 0; i < P.length - 1; i++) {
+      var dx = P[i + 1].x - P[i].x, dy = P[i + 1].y - P[i].y;
+      var h = Math.abs(dy) < 1e-6;
+      segs.push(h ? { h: true, ox: 0, oy: dx > 0 ? OFF : -OFF } : { h: false, ox: dy > 0 ? -OFF : OFF, oy: 0 });
+    }
+    var out = [{ x: P[0].x + segs[0].ox, y: P[0].y + segs[0].oy }];
+    for (var k = 1; k < P.length - 1; k++) {
+      var s1 = segs[k - 1], s2 = segs[k], p = P[k];
+      if (s1.h && !s2.h) out.push({ x: p.x + s2.ox, y: p.y + s1.oy });
+      else if (!s1.h && s2.h) out.push({ x: p.x + s1.ox, y: p.y + s2.oy });
+      else if (s1.ox === s2.ox && s1.oy === s2.oy) out.push({ x: p.x + s1.ox, y: p.y + s1.oy });
+      else { out.push({ x: p.x + s1.ox, y: p.y + s1.oy }); out.push({ x: p.x + s2.ox, y: p.y + s2.oy }); }
+    }
+    var last = segs[segs.length - 1], pe = P[P.length - 1];
+    out.push({ x: pe.x + last.ox, y: pe.y + last.oy });
+    return out;
+  }
+
+  function drawMap(route, opt) {
+    var k = opt.compact ? 1.65 : 1;
+    var packY = opt.packY, color = opt.color, W = 1200, H = 520;
+    var s = [];
+    s.push('<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(opt.title) + '">');
+    s.push('<rect x="1" y="1" width="' + (W - 2) + '" height="' + (H - 2) + '" rx="14" fill="#ffffff" stroke="#cfe0fb" stroke-width="2"/>');
+    // partner aisle zones (step-across allowed)
+    [['A','B'],['C','D'],['E','F'],['G','H']].forEach(function (p) {
+      var y1 = sy(AISLE_Y[p[0]]) - 6, y2 = sy(AISLE_Y[p[1]]) + 6;
+      s.push('<rect x="' + sx(4.5) + '" y="' + y1 + '" width="' + (sx(19.5) - sx(4.5)) + '" height="' + (y2 - y1) + '" fill="#eef5ff" rx="6"/>');
+    });
+    // solid shelving between non-partner aisles + outer walls + rear wall
+    [-0.45, 1.75, 3.75, 5.75, 7.95].forEach(function (y) {
+      s.push('<line x1="' + sx(4.5) + '" y1="' + sy(y) + '" x2="' + sx(19.5) + '" y2="' + sy(y) + '" stroke="#93b0dc" stroke-width="7" stroke-linecap="round"/>');
+    });
+    s.push('<line x1="' + sx(19.5) + '" y1="' + sy(-0.45) + '" x2="' + sx(19.5) + '" y2="' + sy(7.95) + '" stroke="#5b7fb8" stroke-width="7" stroke-linecap="round"/>');
+    // aisle lines, bins and letters
+    AISLES.forEach(function (a) {
+      var y = sy(AISLE_Y[a]);
+      s.push('<line x1="' + sx(4) + '" y1="' + y + '" x2="' + sx(19) + '" y2="' + y + '" stroke="#d6e4fa" stroke-width="1.5"/>');
+      for (var c = 1; c <= MAX_COL; c++) s.push('<rect x="' + (sx(c + 4) - 4) + '" y="' + (y - 4) + '" width="8" height="8" rx="1.5" fill="#d6e4fa"/>');
+      s.push('<text x="' + (sx(19.5) + 16) + '" y="' + (y + 5 * k) + '" font-size="' + (15 * k) + '" font-weight="700" fill="#1e40af">' + a + '</text>');
+    });
+    if (!opt.compact) {
+      for (var c2 = 1; c2 <= MAX_COL; c2++) s.push('<text x="' + sx(c2 + 4) + '" y="' + (sy(-0.45) - 12) + '" font-size="12" text-anchor="middle" fill="#6b84ad">' + c2 + '</text>');
+      s.push('<text x="' + sx(4.5) + '" y="' + (sy(-0.45) - 12) + '" font-size="12" text-anchor="end" fill="#6b84ad">Column</text>');
+      s.push('<text x="' + (sx(19.5) - 6) + '" y="' + (sy(7.95) + 26) + '" font-size="12" text-anchor="end" fill="#5b7fb8">Back wall (closed)</text>');
+    }
+    // front walkway
+    s.push('<line x1="' + sx(4) + '" y1="' + sy(-0.6) + '" x2="' + sx(4) + '" y2="' + sy(8.1) + '" stroke="#9cc0f5" stroke-width="2" stroke-dasharray="6 5"/>');
+    s.push('<text transform="translate(' + (sx(4) - 10) + ',' + sy(1.4) + ') rotate(-90)" text-anchor="middle"font-size="' + (12 * k) + '" fill="#4b6390">Front walkway</text>');
+    // packing desk
+    var py = sy(packY);
+    s.push('<rect x="' + (sx(0) - 44) + '" y="' + (py - 26) + '" width="70" height="52" rx="8" fill="#1e3a8a"/>');
+    s.push('<text x="' + (sx(0) - 9) + '" y="' + (py - 2) + '" font-size="' + (12 * k) + '" text-anchor="middle" fill="#fff" font-weight="700">PACK</text>');
+    s.push('<text x="' + (sx(0) - 9) + '" y="' + (py + 14 * k) + '" font-size="' + (11 * k) + '" text-anchor="middle" fill="#cfe0fb">desk</text>');
+
+    // route
+    var P = route.pts.map(function (p) { return { x: sx(p.x), y: sy(p.y) }; });
+    var O = offsetPath(P, opt.compact ? 3 : 4);
+    s.push('<polyline points="' + O.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ') + '" fill="none" stroke="' + color + '" stroke-width="' + (3 * (opt.compact ? 1.4 : 1)) + '" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>');
+    for (var i = 0; i < O.length - 1; i++) {
+      var a = O[i], b = O[i + 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 45) continue;
+      var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ux = dx / len, uy = dy / len, z = 7 * (opt.compact ? 1.4 : 1);
+      s.push('<polygon points="' + (mx + ux * z) + ',' + (my + uy * z) + ' ' + (mx - ux * z - uy * z * 0.8) + ',' + (my - uy * z + ux * z * 0.8) + ' ' + (mx - ux * z + uy * z * 0.8) + ',' + (my - uy * z - ux * z * 0.8) + '" fill="' + color + '"/>');
+    }
+    // stops
+    route.stops.forEach(function (id, n) {
+      var L = LOC[id], cx = sx(L.x), cy = sy(L.y);
+      var fill = opt.stopColor ? opt.stopColor(id) : color;
+      var r = 11 * k;
+      s.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + fill + '" stroke="#fff" stroke-width="2.5"/>');
+      s.push('<text x="' + cx + '" y="' + (cy + 4.5 * k) + '" font-size="' + (12.5 * k) + '" text-anchor="middle" fill="#fff" font-weight="700">' + (n + 1) + '</text>');
+      if (!opt.compact) {
+        var above = 'ACEG'.indexOf(L.aisle) >= 0;
+        s.push('<text x="' + cx + '" y="' + (above ? cy - 16 : cy + 26) + '" font-size="11.5" text-anchor="middle" fill="#0f2a52" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="3">' + id + '</text>');
+      }
+    });
+    s.push('<text x="22" y="' + (H - 18) + '" font-size="' + (14 * k) + '" fill="#1e40af" font-weight="700">Total walk: ' + fmtM(route.dist) + '</text>');
+    s.push('</svg>');
+    return s.join('');
+  }
+
+  // ---------- Timing ----------
+  function finishWithPickers(times, n) {
+    var load = []; for (var i = 0; i < n; i++) load.push(0);
+    times.slice().sort(function (a, b) { return b - a; }).forEach(function (t) {
+      var m = 0; for (var j = 1; j < n; j++) if (load[j] < load[m]) m = j;
+      load[m] += t;
+    });
+    return Math.max.apply(null, load);
+  }
+
+  function readSettings() {
+    function num(id, def, min) { var v = Number($(id).value); return isFinite(v) && v >= min ? v : def; }
+    return {
+      walk: num('pWalk', 1, 0.01), pick: num('pPick', 10, 0), pack: num('pPack', 20, 0), sort: num('pSort', 15, 0),
+      pickers: Math.max(1, Math.round(num('pPickers', 2, 1))), packers: Math.max(1, Math.round(num('pPackers', 1, 1))),
+      packY: Math.min(7.5, num('pPackY', 3.75, 0)),
+      max: ($('pMax').value.trim() !== '' && Number($('pMax').value) >= 1) ? Math.floor(Number($('pMax').value)) : 0
+    };
+  }
+
+  // ---------- Splitting into trips ----------
+  function planTrips(locIds, S) {
+    var full = planRoute(locIds, S.packY);
+    if (!S.max || full.stops.length <= S.max) return { trips: [full], dist: full.dist, stops: full.stops };
+    var trips = [];
+    for (var i = 0; i < full.stops.length; i += S.max) trips.push(planRoute(full.stops.slice(i, i + S.max), S.packY));
+    var dist = 0, stops = [];
+    trips.forEach(function (t) { dist += t.dist; stops = stops.concat(t.stops); });
+    return { trips: trips, dist: dist, stops: stops };
+  }
+
+  // ---------- Main ----------
+  function run() {
+    var msgs = $('messages'); msgs.innerHTML = '';
+    var parsed = parsePicklist($('picklist').value);
+    if (parsed.problems.length) {
+      msgs.innerHTML = '<div class="msg ' + (parsed.items.length ? 'warn' : 'err') + '"><b>' + (parsed.items.length ? 'Please check:' : 'Nothing to plan yet.') + '</b><br>' + parsed.problems.slice(0, 12).join('<br>') + (parsed.problems.length > 12 ? '<br>…and ' + (parsed.problems.length - 12) + ' more.' : '') + '</div>';
+    }
+    if (!parsed.items.length) { $('results').style.display = 'none'; return; }
+    var S = readSettings();
+
+    var orders = [], byOrder = {};
+    parsed.items.forEach(function (it) {
+      if (!byOrder[it.order]) { byOrder[it.order] = { id: it.order, lines: [], units: 0, locQty: {} }; orders.push(byOrder[it.order]); }
+      var o = byOrder[it.order];
+      o.lines.push(it); o.units += it.qty; o.locQty[it.loc] = (o.locQty[it.loc] || 0) + it.qty;
+    });
+    orders.forEach(function (o, i) { o.color = COLORS[i % COLORS.length]; o.plan = planTrips(Object.keys(o.locQty), S); });
+
+    var batchQty = {}, locOrders = {};
+    orders.forEach(function (o) { Object.keys(o.locQty).forEach(function (l) { batchQty[l] = (batchQty[l] || 0) + o.locQty[l]; (locOrders[l] = locOrders[l] || []).push(o); }); });
+    var batch = planTrips(Object.keys(batchQty), S);
+
+    function tripTime(r, qty) { var u = 0; r.stops.forEach(function (id) { u += qty[id]; }); return r.dist / S.walk + u * S.pick; }
+    var units = orders.reduce(function (a, o) { return a + o.units; }, 0);
+    var dDist = orders.reduce(function (a, o) { return a + o.plan.dist; }, 0);
+    var dTrips = orders.reduce(function (a, o) { return a + o.plan.trips.length; }, 0);
+    var bDist = batch.dist, bTrips = batch.trips.length;
+    var saved = dDist - bDist, pct = dDist > 0 ? saved / dDist * 100 : 0;
+
+    var dTimes = [];
+    orders.forEach(function (o) { o.plan.trips.forEach(function (t) { dTimes.push(tripTime(t, o.locQty)); }); });
+    var d = { walk: dDist / S.walk, pick: units * S.pick, sort: 0, pack: orders.length * S.pack };
+    d.total = d.walk + d.pick + d.sort + d.pack;
+    d.finish = finishWithPickers(dTimes, S.pickers) + orders.length * S.pack / S.packers;
+    var b = { walk: bDist / S.walk, pick: units * S.pick, sort: units * S.sort, pack: orders.length * S.pack };
+    b.total = b.walk + b.pick + b.sort + b.pack;
+    b.finish = finishWithPickers(batch.trips.map(function (t) { return tripTime(t, batchQty); }), S.pickers) + b.sort + orders.length * S.pack / S.packers;
+
+    function pl(n, w) { return n + ' ' + w + (n !== 1 ? 's' : ''); }
+    $('stats').innerHTML =
+      '<div class="stat"><div class="label">One order at a time (discrete)</div><div class="value">' + fmtM(dDist) + '</div><div class="sub">' + pl(dTrips, 'trip') + ' for ' + pl(orders.length, 'order') + '</div></div>' +
+      '<div class="stat"><div class="label">All orders together (batch)</div><div class="value">' + fmtM(bDist) + '</div><div class="sub">' + (bTrips === 1 ? '1 combined trip' : bTrips + ' combined trips') + ', ' + batch.stops.length + ' bin stops</div></div>' +
+      '<div class="stat highlight"><div class="label">Walking saved by combining</div><div class="value">' + pct.toFixed(1) + '%</div><div class="sub">' + fmtM(saved) + ' less walking</div></div>' +
+      '<div class="stat"><div class="label">Pick list size</div><div class="value">' + pl(units, 'item') + '</div><div class="sub">' + pl(orders.length, 'order') + ', ' + parsed.items.length + ' lines' + (S.max ? ' · max ' + S.max + ' stops per trip' : '') + '</div></div>';
+
+    function row(label, a, c, bold) { return '<tr' + (bold ? ' class="total"' : '') + '><td>' + label + '</td><td class="num">' + a + '</td><td class="num">' + c + '</td></tr>'; }
+    var diffT = d.finish - b.finish;
+    $('compareTable').innerHTML =
+      '<tr><th></th><th class="num">One order at a time</th><th class="num">All together</th></tr>' +
+      row('Number of trips', dTrips, bTrips) +
+      row('Walking distance', fmtM(dDist), fmtM(bDist)) +
+      row('Walking time', fmtT(d.walk), fmtT(b.walk)) +
+      row('Picking time (' + units + ' items × ' + S.pick + ' s)', fmtT(d.pick), fmtT(b.pick)) +
+      row('Sorting items into orders', '—', fmtT(b.sort)) +
+      row('Packing time (' + orders.length + ' orders × ' + S.pack + ' s)', fmtT(d.pack), fmtT(b.pack)) +
+      row('Total work time (all staff added up)', fmtT(d.total), fmtT(b.total), true) +
+      row('Rough time until everything is packed', fmtT(d.finish), fmtT(b.finish), true);
+    $('timeNote').innerHTML = (S.max ? 'Each trip visits at most <b>' + S.max + ' bins</b>; longer routes were split into extra trips back to the packing desk. ' : '') +
+      'Rough finish time assumes all trips are shared between ' + pl(S.pickers, 'picker') + '. For the combined method, sorting the items into orders happens after picking. Packing is done afterwards by ' + pl(S.packers, 'packer') + '. ' +
+      (diffT > 0 ? 'On these numbers, <b>the combined method finishes about ' + fmtT(diffT) + ' sooner</b>.' : diffT < 0 ? 'On these numbers, <b>one order at a time finishes about ' + fmtT(-diffT) + ' sooner</b>, because the extra sorting work outweighs the walking saved.' : 'Both approaches finish at about the same time.');
+
+    // batch maps
+    var bm = '';
+    batch.trips.forEach(function (t, k) {
+      if (bTrips > 1) bm += '<h3>Combined trip ' + (k + 1) + ' of ' + bTrips + ' – ' + fmtM(t.dist) + '</h3>';
+      bm += drawMap(t, { title: 'Combined trip ' + (k + 1), packY: S.packY, color: '#1d4ed8', stopColor: function (id) { return locOrders[id][0].color; } });
+    });
+    $('batchMap').innerHTML = bm;
+    $('batchLegend').innerHTML = '<span><span class="swline" style="background:#1d4ed8"></span>Walking route (arrows show direction)</span>' +
+      orders.map(function (o) { return '<span><span class="sw" style="background:' + o.color + '"></span>' + esc(o.id) + '</span>'; }).join('') +
+      '<span><span class="swbox" style="background:#eef5ff;border:1px solid #cfe0fb"></span>Partner aisles – can step across</span>' +
+      '<span><span class="swline" style="background:#93b0dc;height:6px"></span>Solid shelving – no crossing</span>';
+
+    // discrete maps
+    var dm = '';
+    orders.forEach(function (o) {
+      var n = o.plan.trips.length;
+      o.plan.trips.forEach(function (t, k) {
+        dm += '<div class="panel"><h3 style="color:' + o.color + '">' + esc(o.id) + (n > 1 ? ' · trip ' + (k + 1) + ' of ' + n : '') + ' — ' + fmtM(t.dist) + '</h3>' +
+          '<div class="map">' + drawMap(t, { title: o.id, packY: S.packY, color: o.color, compact: true }) + '</div>' +
+          '<div class="stoplist">Stops in order: ' + t.stops.map(function (id, i) { return '<span class="pill">' + (i + 1) + '. ' + id + ' ×' + o.locQty[id] + '</span>'; }).join('') + '</div></div>';
+      });
+    });
+    $('discreteMaps').innerHTML = dm;
+
+    // step-by-step
+    function legTable(route, extra) {
+      var run = 0;
+      return '<div class="tablewrap"><table><tr><th>#</th><th>From</th><th>To</th><th>How to get there</th><th class="num">Distance</th><th class="num">Running total</th></tr>' +
+        route.legs.map(function (l, i) {
+          run += l.dist;
+          return '<tr><td>' + (i + 1) + '</td><td>' + esc(l.from) + '</td><td><b>' + esc(l.to) + '</b>' + (extra && l.to !== 'Packing desk' ? '<br><span class="muted">' + extra(l.to) + '</span>' : '') + '</td><td>' + esc(l.how.charAt(0).toUpperCase() + l.how.slice(1)) + '</td><td class="num">' + fmtM(l.dist) + '</td><td class="num">' + fmtM(run) + '</td></tr>';
+        }).join('') +
+        '<tr class="total"><td colspan="4">Total</td><td class="num"></td><td class="num">' + fmtM(route.dist) + '</td></tr></table></div>';
+    }
+    var html = '';
+    batch.trips.forEach(function (t, k) {
+      html += '<details' + (k === 0 ? ' open' : '') + '><summary>All orders together (batch)' + (bTrips > 1 ? ' – trip ' + (k + 1) + ' of ' + bTrips : '') + ' — ' + fmtM(t.dist) + '</summary>' +
+        legTable(t, function (id) { return locOrders[id].map(function (o) { return esc(o.id) + ' ×' + o.locQty[id]; }).join(', '); }) + '</details>';
+    });
+    orders.forEach(function (o) {
+      var n = o.plan.trips.length;
+      o.plan.trips.forEach(function (t, k) {
+        html += '<details><summary>' + esc(o.id) + (n > 1 ? ' – trip ' + (k + 1) + ' of ' + n : '') + ' (one order at a time) — ' + fmtM(t.dist) + '</summary>' +
+          legTable(t, function (id) { return 'Pick ×' + o.locQty[id]; }) + '</details>';
+      });
+    });
+    html += '<h3>Distance summary</h3><div class="tablewrap"><table><tr><th>Trip</th><th class="num">Trips</th><th class="num">Bin stops</th><th class="num">Items</th><th class="num">Distance</th></tr>' +
+      orders.map(function (o) { return '<tr><td>' + esc(o.id) + '</td><td class="num">' + o.plan.trips.length + '</td><td class="num">' + o.plan.stops.length + '</td><td class="num">' + o.units + '</td><td class="num">' + fmtM(o.plan.dist) + '</td></tr>'; }).join('') +
+      '<tr class="total"><td>One order at a time – total</td><td class="num">' + dTrips + '</td><td class="num">' + orders.reduce(function (a, o) { return a + o.plan.stops.length; }, 0) + '</td><td class="num">' + units + '</td><td class="num">' + fmtM(dDist) + '</td></tr>' +
+      '<tr class="total"><td>All together – combined</td><td class="num">' + bTrips + '</td><td class="num">' + batch.stops.length + '</td><td class="num">' + units + '</td><td class="num">' + fmtM(bDist) + '</td></tr>' +
+      '<tr class="total"><td>Walking saved</td><td></td><td></td><td></td><td class="num">' + fmtM(saved) + ' (' + pct.toFixed(1) + '%)</td></tr></table></div>';
+    $('steps').innerHTML = html;
+
+    $('results').style.display = 'block';
+    if (!parsed.problems.length) msgs.innerHTML = '<div class="msg ok">Routes worked out for ' + pl(orders.length, 'order') + '. Scroll down to see the results.</div>';
+    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('runBtn').addEventListener('click', run);
+  $('exampleBtn').addEventListener('click', function () { $('picklist').value = EXAMPLE; run(); });
+  $('clearBtn').addEventListener('click', function () { $('picklist').value = ''; $('messages').innerHTML = ''; $('results').style.display = 'none'; });
+  $('fileIn').addEventListener('change', function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () { $('picklist').value = r.result; run(); };
+    r.readAsText(f);
+    e.target.value = '';
+  });
+})();
+</script>
+</body>
+</html>

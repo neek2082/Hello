@@ -58,6 +58,13 @@
   file and progress is saved only on that phone (localStorage). Kept in the main folder, one file
   so it can be pasted into other platforms. Installable to the home screen.
 
+- `tools/warehouse-picking-agent/`: two single-file order-picking tools (no AI, all maths in the page,
+  one file each so they can be pasted into other platforms). `picking-route-planner.html` compares
+  discrete picking (one trip per order) with batch picking (one combined trip); `zone-picking-planner.html`
+  compares one picker for the whole order with zone picking (Zone 1 aisles A–D, Zone 2 aisles E–H).
+  Both use the same fixed layout (aisles A–H, 15 columns, packing desk at X 0, Y 3.75, partner aisles
+  A–B, C–D, E–F, G–H) and have an optional "most bin stops in one trip" setting. Blue look, light only.
+
 Update this section as files are added.
 
 ## Key Requirements
