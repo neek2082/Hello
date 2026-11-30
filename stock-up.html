@@ -237,6 +237,12 @@
   .clock.urgent{color:var(--bad);border-color:#f0a39a}
   .nameBtn{font:inherit;font-size:14px;font-weight:500;color:var(--text);background:var(--sky);border:1px solid var(--line);padding:4px 10px;border-radius:20px}
   .nameBtn.auto{border-color:var(--blue);color:var(--blue)}
+  .joinBox{background:var(--navy);color:#fff;border-radius:12px;padding:8px 16px;text-align:center}
+  .joinBox span{font-size:13px;opacity:.9} .joinBox b{color:#fff}
+  .code.small{font-size:40px;letter-spacing:8px;color:#fff;margin:0}
+  .nameWrap{display:inline-flex;align-items:center;gap:2px}
+  .unlock{background:#fff;border:1px solid var(--line);border-radius:20px;padding:3px 7px;font-size:13px;color:var(--text)}
+  .unlock.open{background:#fff3d6;border-color:#e0b100}
 </style>
 </head>
 <body>
@@ -397,6 +403,12 @@ if (useFirebase) {
 $("#modeTag").textContent = useFirebase ? "Online game" : "Practice mode";
 $("#modeTag").title = useFirebase ? "" : "Practice mode: works only in tabs on this computer";
 
+// Online: remember the game on this device even if the tab is closed. Practice mode: one game per tab.
+const Keep = useFirebase ? localStorage : sessionStorage;
+// Each phone/browser gets its own secret key, so only the phone that created a shop can log into it.
+function deviceKey(){ let k = Keep.getItem("stockup-device"); if (!k) { k = "d" + Math.random().toString(36).slice(2) + Date.now().toString(36); Keep.setItem("stockup-device", k); } return k; }
+const joinAddress = () => (location.host ? location.host + location.pathname : location.pathname.split("/").pop());
+
 /* ======================= SOUND ======================= */
 const Sound = {
   on: localStorage.getItem("stockup-sound") !== "off", ctx: null, last: 0,
@@ -422,6 +434,13 @@ const Sound = {
 document.addEventListener("click", () => Sound.unlock());
 
 /* ======================= GAME ENGINE (runs on the teacher's screen) ======================= */
+// A fresh shop for a product, starting in the given week
+function newShop(pid, week){
+  const p = P(pid);
+  return {product: pid, cash: startCash(p), price: refPrice(p),
+    stock: [{q: p.life === 1 ? 100 : START_STOCK, exp: p.life ? week + p.life - 1 : NEVER, uc: p.c}],
+    totals: {sold:0, turned:0, thrown:0, thrownValue:0, storage:0, revenue:0, spend:0}};
+}
 function assignProducts(players){
   const ids = Object.keys(players).sort(() => Math.random() - 0.5);
   const m = Math.max(1, Math.min(PRODUCT_ORDER.length, Math.ceil(ids.length / SHOPS_PER_PRODUCT)));
@@ -429,11 +448,7 @@ function assignProducts(players){
   const out = clone(players);
   ids.forEach((id, i) => {
     const pid = used[i % m], p = P(pid);
-    Object.assign(out[id], {
-      product: pid, cash: startCash(p), price: refPrice(p),
-      stock: [{q: p.life === 1 ? 100 : START_STOCK, exp: p.life ? p.life : NEVER, uc: p.c}],
-      totals: {sold:0, turned:0, thrown:0, thrownValue:0, storage:0, revenue:0, spend:0}
-    });
+    Object.assign(out[id], newShop(pid, 1));
   });
   return {players: out, markets: used};
 }
@@ -597,8 +612,8 @@ function stopListening(){ if (unsub) { unsub(); unsub = null; } }
 function home(){
   stopListening();
   tView.market = null; delete app.dataset.mk;
-  sessionStorage.removeItem("stockup-teacher");
-  sessionStorage.removeItem("stockup-player");
+  Keep.removeItem("stockup-teacher");
+  Keep.removeItem("stockup-player");
   app.className = "";
   app.innerHTML = `
     <div class="card center">
@@ -633,8 +648,22 @@ function teacherSetup(){
       If everyone sends early, the next week starts straight away. 8 weeks at 3 minutes fits a 40-minute lesson.</p>
       <button class="big" id="create">Create game</button>
     </div>
+    <div class="card">
+      <h2>Open a game you already started</h2>
+      <label for="reopen">Game code</label>
+      <div class="row"><input type="text" id="reopen" maxlength="4" autocomplete="off" class="grow" style="text-transform:uppercase;letter-spacing:4px;width:auto">
+      <button class="ghost" id="reopenBtn">Open</button></div>
+      <div id="reErr" class="notice red hidden"></div>
+    </div>
     <button class="ghost" id="back">← Back</button>`;
   $("#back").onclick = home;
+  $("#reopenBtn").onclick = async () => {
+    const code = $("#reopen").value.trim().toUpperCase();
+    const meta = code.length === 4 ? await DB.get("games/" + code + "/meta") : null;
+    if (!meta) { $("#reErr").textContent = "We couldn't find a game with that code."; $("#reErr").classList.remove("hidden"); return; }
+    Keep.setItem("stockup-teacher", code);
+    teacherRun(code);
+  };
   let limit = 180;
   app.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { limit = +b.dataset.limit; app.querySelectorAll("[data-limit]").forEach(x => x.classList.toggle("on", x === b)); });
   $("#create").onclick = async () => {
@@ -642,7 +671,7 @@ function teacherSetup(){
     let code = makeCode();
     for (let i = 0; i < 5 && await DB.get("games/" + code + "/meta"); i++) code = makeCode();
     await DB.set("games/" + code, {meta: {week: 0, phase: "lobby", maxWeeks: weeks, timeLimit: limit, created: Date.now()}});
-    sessionStorage.setItem("stockup-teacher", code);
+    Keep.setItem("stockup-teacher", code);
     teacherRun(code);
   };
 }
@@ -704,7 +733,7 @@ function autoCheck(code, g){
 // Time limit: end a group's week when its time runs out (runs on the lecturer's screen)
 tView.ending = {};
 setInterval(() => {
-  const g = tView.game, code = sessionStorage.getItem("stockup-teacher");
+  const g = tView.game, code = Keep.getItem("stockup-teacher");
   if (!g || !code || !g.meta || g.meta.phase !== "play") return;
   arr(g.meta.markets).forEach(prod => {
     const s = mstate(g, prod);
@@ -752,7 +781,7 @@ function teacherRender(code, g){
     const nProducts = Math.max(1, Math.ceil(ids.length / SHOPS_PER_PRODUCT));
     app.innerHTML = `
       <div class="card">
-        <p class="center muted" style="margin:0">Students: open this website, tap <b>Join a game</b> and type the code</p>
+        <p class="center muted" style="margin:0">Students: go to <b>${esc(joinAddress())}</b>, tap <b>Join a game</b> and type the code</p>
         <div class="code">${code}</div>
       </div>
       <div class="card">
@@ -790,8 +819,10 @@ function teacherRender(code, g){
     top = `
       <div class="card">
         <div class="row">
-          <div class="grow"><h2 style="margin:0">Game ${code} · ${markets.length} group${markets.length > 1 ? "s" : ""}</h2>
-          <span class="muted">${finished} of ${markets.length} groups finished all ${m.maxWeeks} weeks · each group moves at its own pace</span></div>
+          <div class="joinBox"><span>Join at <b>${esc(joinAddress())}</b></span><div class="code small">${code}</div></div>
+          <div class="grow"><h2 style="margin:0">${markets.length} group${markets.length > 1 ? "s" : ""} playing</h2>
+          <span class="muted">${finished} of ${markets.length} groups finished all ${m.maxWeeks} weeks · each group moves at its own pace.
+          Late students can still join with the code; anyone logged out can type the same code and name to get back in.</span></div>
         </div>
         <label class="toggle"><input type="checkbox" id="autoChk" ${tView.auto ? "checked" : ""}> Start a group's next week automatically when all its students have sent</label>
       </div>
@@ -835,6 +866,9 @@ function teacherRender(code, g){
     if (!pl) return;
     await DB.update("games/" + code, {["players/" + id + "/auto"]: !pl.auto, ["players/" + id + "/missed"]: 0});
   });
+  app.querySelectorAll("[data-unlock]").forEach(b => b.onclick = async () => {
+    await DB.set("games/" + code + "/players/" + b.dataset.unlock + "/key", null);
+  });
   app.querySelectorAll("[data-end]").forEach(b => b.onclick = async () => {
     const prod = b.dataset.end, s = mstate(g, prod);
     const missing = groupIds(g, prod, true).filter(id => !hasSent(g, prod, id)).length;
@@ -866,9 +900,9 @@ function groupCard(g, pid){
     <div class="names" style="margin:8px 0">${ids.map(id => {
       const pl = g.players[id], sentIt = hasSent(g, pid, id), ok = pl.bot || pl.auto || sentIt;
       if (pl.bot) return `<span style="background:#dcf3e6">✓ 🤖 ${esc(pl.name)}</span>`;
-      return `<button class="nameBtn ${pl.auto ? "auto" : ""}" data-autopilot="${id}" title="Tap to switch autopilot on or off" style="${ok ? "background:#dcf3e6" : ""}">${sentIt ? "✓" : pl.auto ? "🤖" : "…"} ${esc(pl.name)}${pl.auto ? " (autopilot)" : ""}</button>`;
+      return `<span class="nameWrap"><button class="nameBtn ${pl.auto ? "auto" : ""}" data-autopilot="${id}" title="Tap to switch autopilot on or off" style="${ok ? "background:#dcf3e6" : ""}">${sentIt ? "✓" : pl.auto ? "🤖" : "…"} ${esc(pl.name)}${pl.auto ? " (autopilot)" : ""}</button><button class="unlock ${pl.key ? "" : "open"}" data-unlock="${id}" title="${pl.key ? "Let this student log in on another phone" : "Unlocked – the next phone that types this name gets the shop"}">${pl.key ? "🔓" : "🔑"}</button></span>`;
     }).join("")}</div>
-    <div class="muted" style="font-size:12px">Tap a student's name to put their shop on autopilot (or take it off).</div>
+    <div class="muted" style="font-size:12px">Tap a name to switch autopilot on/off. Tap 🔓 to let a student log in on a different phone.</div>
     <div data-autonote="${pid}" class="hidden"></div>
     ${tView.confirm[pid] && missing ? `<div class="notice yellow">${missing} student${missing > 1 ? "s haven't" : " hasn't"} sent. They'll keep last week's price and order nothing. Press again to continue.</div>` : ""}
     <div class="row" style="margin-top:8px">
@@ -968,35 +1002,58 @@ function classLessons(rows){
 }
 
 /* ---------- Student ---------- */
-function studentJoin(){
+function studentJoin(prefill){
   app.className = "";
   app.innerHTML = `
     <div class="card">
       <h2>Join a game</h2>
-      <label for="code">Game code (from your teacher)</label>
+      <label for="code">Game code (on your teacher's screen)</label>
       <input type="text" id="code" maxlength="4" autocomplete="off" style="text-transform:uppercase;font-size:24px;letter-spacing:6px;text-align:center">
       <label for="name">Your shop name</label>
       <input type="text" id="name" maxlength="20" placeholder="e.g. Amir's Mart">
+      <p class="muted">Use a name nobody else in class has. If you get logged out, type the same code and the same name on the same phone to get your shop back.</p>
       <div id="err" class="notice red hidden"></div>
       <div style="height:10px"></div>
       <button class="big" id="join">Join</button>
     </div>
     <button class="ghost" id="back">← Back</button>`;
+  if (prefill) $("#code").value = prefill;
   $("#back").onclick = home;
   $("#join").onclick = async () => {
-    const code = $("#code").value.trim().toUpperCase(), name = $("#name").value.trim();
+    const code = $("#code").value.trim().toUpperCase(), name = $("#name").value.trim().replace(/\s+/g, " ");
     const err = msg => { $("#err").textContent = msg; $("#err").classList.remove("hidden"); };
     if (code.length !== 4) return err("Please type the 4-letter game code.");
     if (!name) return err("Please give your shop a name.");
     $("#join").disabled = true;
-    const meta = await DB.get("games/" + code + "/meta");
-    $("#join").disabled = false;
-    if (!meta) return err("We couldn't find that game. Check the code with your teacher.");
-    if (meta.phase !== "lobby") return err("This game has already started. Ask your teacher to start a new one.");
-    const id = makeId();
-    await DB.set("games/" + code + "/players/" + id, {name, joined: Date.now()});
-    sessionStorage.setItem("stockup-player", JSON.stringify({code, id}));
-    studentRun(code, id);
+    try {
+      const g = await DB.get("games/" + code);
+      if (!g || !g.meta) return err("We couldn't find that game. Check the code on your teacher's screen.");
+      const players = g.players || {};
+      const same = Object.keys(players).find(id => !players[id].bot && players[id].name.trim().toLowerCase() === name.toLowerCase());
+      let id = same;
+      if (id) {
+        const owner = players[id].key;
+        if (owner && owner !== deviceKey()) return err(g.meta.phase === "lobby"
+          ? "That shop name is already taken. Please choose a different name."
+          : "That shop name is already being used on another phone. If it's your shop, ask your teacher to tap 🔓 next to your name, then try again.");
+        if (!owner) await DB.set("games/" + code + "/players/" + id + "/key", deviceKey()); // claim an unlocked shop
+      }
+      if (!id) {
+        if (g.meta.phase === "ended") return err("This game has finished. Ask your teacher to start a new one.");
+        id = makeId();
+        const shop = {name, joined: Date.now(), key: deviceKey()};
+        if (g.meta.phase === "play") {
+          // Late joiner: put them in the smallest group that is still playing
+          const open = arr(g.meta.markets).filter(pid => mstate(g, pid).phase === "play")
+            .map(pid => ({pid, n: Object.values(players).filter(x => x.product === pid).length})).sort((x, y) => x.n - y.n);
+          if (!open.length || open[0].n >= SHOPS_PER_PRODUCT) return err("Sorry, all groups are full. Ask your teacher for help.");
+          Object.assign(shop, newShop(open[0].pid, mstate(g, open[0].pid).week));
+        }
+        await DB.set("games/" + code + "/players/" + id, shop);
+      }
+      Keep.setItem("stockup-player", JSON.stringify({code, id}));
+      studentRun(code, id);
+    } finally { if ($("#join")) $("#join").disabled = false; }
   };
 }
 
@@ -1009,6 +1066,10 @@ function studentRun(code, id){
     if (!g || !g.meta) { app.innerHTML = `<div class="card">This game has ended.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
     const me = (g.players || {})[id];
     if (!me) { app.innerHTML = `<div class="card">You're no longer in this game.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    if (me.key && me.key !== deviceKey()) { // the teacher unlocked this shop and another phone has taken it
+      app.innerHTML = `<div class="card center"><h2>Your shop is now open on another phone</h2><p class="muted">Your teacher moved ${esc(me.name)} to a different phone.</p></div><button id="h">Back to start</button>`;
+      $("#h").onclick = home; stopListening(); return;
+    }
     S.full = g;
     if (me.product && g.meta.phase !== "lobby") g = viewFor(g, me.product); // my group's own week
     const key = g.meta.phase + "-" + g.meta.week;
@@ -1511,6 +1572,7 @@ function howToPlay(open){
       <li>If your shelf is empty, about half your customers go to another shop – the rest go home.</li>
       <li>At the end, Mr Tan buys back leftover stock at <b>half</b> what you paid.</li>
       <li>Earn <b>badges</b> each week: 🏆 Top seller, 🏷️ Best price, 🛡️ Never ran out, ♻️ Zero waste.</li>
+      <li>Your shop name is locked to your phone. If you change phones, ask your teacher to unlock it.</li>
       <li>Each week has a <b>time limit</b>. If you don't send in time, the computer decides for you – miss ${MISSED_WEEKS_FOR_AUTOPILOT} weeks in a row and your shop goes on autopilot until you send again.</li>
       <li>The shop with the <b>most profit</b> at the end wins!</li>
     </ul></details></div>`;
@@ -1522,10 +1584,12 @@ function howToPlay(open){
   drawSoundBtn();
   $("#soundBtn").onclick = () => { Sound.on = !Sound.on; localStorage.setItem("stockup-sound", Sound.on ? "on" : "off"); drawSoundBtn(); };
   
-  const t = sessionStorage.getItem("stockup-teacher");
-  const s = sessionStorage.getItem("stockup-player");
+  const t = Keep.getItem("stockup-teacher");
+  const s = Keep.getItem("stockup-player");
   if (t) return teacherRun(t);
   if (s) { try { const o = JSON.parse(s); return studentRun(o.code, o.id); } catch(e){} }
+  const qc = new URLSearchParams(location.search).get("code");
+  if (qc) return studentJoin(qc.toUpperCase().slice(0, 4));
   home();
 })();
 </script>
