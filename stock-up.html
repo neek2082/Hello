@@ -223,6 +223,15 @@
   .shareBar i{display:block;height:100%;background:var(--blue);border-radius:6px}
   .mtotal{text-align:center;font-size:16px;margin:4px 0 10px;color:var(--navy)} .mtotal b{font-size:22px;color:var(--blue)}
   .floorNote{font-size:13px;color:var(--muted);text-align:center;margin-top:2px}
+  .toggle{display:flex;gap:8px;align-items:center;font-weight:500;font-size:14px;margin:10px 0 0;cursor:pointer}
+  .toggle input{width:20px;height:20px;accent-color:var(--blue)}
+  .groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:14px}
+  .gcard{background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px}
+  .gcard.done{background:#f1fbf5;border-color:#9fd8b8}
+  .ghead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px;color:var(--navy)}
+  .gevent{margin-top:6px;font-size:13px;font-weight:700;color:#7a5600;background:#fff3d6;border-radius:8px;padding:3px 8px;display:inline-block}
+  .gbar{height:10px;border-radius:5px;background:var(--sky);overflow:hidden;margin:10px 0 4px}
+  .gbar i{display:block;height:100%;background:var(--good)}
 </style>
 </head>
 <body>
@@ -450,12 +459,12 @@ function sellFIFO(stock, n){
   return n - left;
 }
 
-function runWeek(game){
+function runWeek(game, onlyProd){
   const w = game.meta.week, maxW = game.meta.maxWeeks;
   const players = clone(game.players || {});
   const orders = game.orders || {};
   const markets = {};
-  for (const id in players) { const pl = players[id]; if (pl.product) (markets[pl.product] = markets[pl.product] || []).push(id); }
+  for (const id in players) { const pl = players[id]; if (pl.product && (!onlyProd || pl.product === onlyProd)) (markets[pl.product] = markets[pl.product] || []).push(id); }
   const hist = {};
   for (const prod in markets) {
     const p = P(prod), ids = markets[prod];
@@ -542,15 +551,17 @@ function runWeek(game){
     });
   }
   const ended = w >= maxW;
-  return {
-    "players": players,
-    ["history/w" + w]: hist,
-    "orders": null,
-    "meta/week": ended ? w : w + 1,
-    "meta/phase": ended ? "ended" : "play",
-    ["events/w" + w]: game.meta.event || null,
-    "meta/event": ended ? null : pickEvent()
-  };
+  // Only this group's data is written, so groups can finish their weeks at different times.
+  const upd = {};
+  for (const prod in markets) {
+    markets[prod].forEach(id => { upd["players/" + id] = players[id]; upd["orders/" + id] = null; });
+    upd["history/w" + w + "/" + prod] = hist[prod];
+    upd["events/" + prod + "/w" + w] = game.meta.event || null;
+    upd["mk/" + prod + "/week"] = ended ? w : w + 1;
+    upd["mk/" + prod + "/phase"] = ended ? "ended" : "play";
+    upd["mk/" + prod + "/event"] = ended ? null : pickEvent();
+  }
+  return upd;
 }
 
 function rankings(game){
@@ -616,23 +627,85 @@ function teacherSetup(){
   };
 }
 
-let tView = {tab: "class", confirmEnd: false, busy: false};
+let tView = {tab: "class", confirm: {}, busy: {}, auto: localStorage.getItem("stockup-auto") !== "off", timers: {}, raceProd: "all"};
+const AUTO_END_SECONDS = 5; // pause after the last student in a group sends, so they can still change their mind
+
+/* Each product group ("team") moves through the weeks on its own. */
+function mstate(g, prod){
+  const s = (g.mk || {})[prod] || {};
+  return {week: s.week || 1, phase: s.phase || "play", event: s.event || null};
+}
+// A copy of the game as one product group sees it (its own week, phase and event).
+function viewFor(g, prod){
+  const s = mstate(g, prod);
+  const v = Object.assign({}, g);
+  v.meta = Object.assign({}, g.meta, {week: s.week, phase: g.meta.phase === "lobby" ? "lobby" : s.phase, event: s.event});
+  v.events = ((g.events || {})[prod]) || {};
+  return v;
+}
+const lastPlayed = (g, prod) => { const s = mstate(g, prod); return s.phase === "ended" ? s.week : s.week - 1; };
+const groupIds = (g, prod, humansOnly) => Object.keys(g.players || {}).filter(id => g.players[id].product === prod && (!humansOnly || !g.players[id].bot));
+const hasSent = (g, prod, id) => { const o = (g.orders || {})[id]; return !!(o && o.week === mstate(g, prod).week); };
+
+// End one group's week (with the latest data), then finish the game once every group is done.
+async function endGroupWeek(code, prod, week){
+  const latest = await DB.get("games/" + code);
+  if (!latest || latest.meta.phase !== "play") return;
+  const s = mstate(latest, prod);
+  if (s.phase !== "play" || s.week !== week) return;
+  const upd = runWeek(viewFor(latest, prod), prod);
+  const markets = arr(latest.meta.markets);
+  const allDone = markets.every(pid => pid === prod ? upd["mk/" + prod + "/phase"] === "ended" : mstate(latest, pid).phase === "ended");
+  if (allDone) upd["meta/phase"] = "ended";
+  await DB.update("games/" + code, upd);
+}
+
+// When every student in a group has sent, end that group's week after a short countdown.
+function autoCheck(code, g){
+  if (!g.meta || g.meta.phase !== "play") return;
+  arr(g.meta.markets).forEach(prod => {
+    const s = mstate(g, prod), humans = groupIds(g, prod, true);
+    const t = tView.timers[prod];
+    const ready = tView.auto && s.phase === "play" && humans.length > 0 && humans.every(id => hasSent(g, prod, id));
+    if (!ready) { if (t) { clearTimeout(t.timer); delete tView.timers[prod]; } return; }
+    if (t && t.week === s.week) return;
+    if (t) clearTimeout(t.timer);
+    tView.timers[prod] = {week: s.week, at: Date.now() + AUTO_END_SECONDS * 1000, timer: setTimeout(async () => {
+      delete tView.timers[prod];
+      tView.busy[prod] = true;
+      try {
+        const latest = await DB.get("games/" + code);
+        const ls = mstate(latest, prod), hs = groupIds(latest, prod, true);
+        if (tView.auto && ls.week === s.week && hs.length && hs.every(id => hasSent(latest, prod, id))) await endGroupWeek(code, prod, s.week);
+      } finally { tView.busy[prod] = false; }
+    }, AUTO_END_SECONDS * 1000)};
+  });
+}
+setInterval(() => {
+  document.querySelectorAll("[data-autonote]").forEach(el => {
+    const t = tView.timers[el.dataset.autonote];
+    if (t) { el.className = "notice green"; el.textContent = "✅ Everyone has sent! Next week starts in " + Math.max(0, Math.ceil((t.at - Date.now()) / 1000)) + " s…"; }
+    else el.className = "hidden";
+  });
+}, 250);
+
 function teacherRun(code){
   stopListening();
   app.className = "wide";
   unsub = DB.on("games/" + code, g => {
     if (!g || !g.meta) { app.innerHTML = `<div class="card">This game no longer exists.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    tView.game = g;
     teacherRender(code, g);
   });
 }
 
 function teacherRender(code, g){
+  if (g && g.meta) autoCheck(code, g);
   if (tView.market) return teacherMarket(code, g);
   const players = g.players || {};
   const ids = Object.keys(players);
   const m = g.meta;
   if (m.phase === "lobby") {
-    const humans = ids.filter(id => !players[id].bot).length;
     const nProducts = Math.max(1, Math.ceil(ids.length / SHOPS_PER_PRODUCT));
     app.innerHTML = `
       <div class="card">
@@ -642,12 +715,12 @@ function teacherRender(code, g){
       <div class="card">
         <h2>Shops joined: ${ids.length}</h2>
         <div class="names">${ids.map(id => `<span>${players[id].bot ? "🤖 " : ""}${esc(players[id].name)}</span>`).join("") || '<span class="muted">Waiting for students…</span>'}</div>
-        <p class="muted">${ids.length ? `This will make ${nProducts} product${nProducts > 1 ? "s" : ""} with up to ${SHOPS_PER_PRODUCT} shops each. Products are given out at random when you start.` : ""}</p>
+        <p class="muted">${ids.length ? `This will make ${nProducts} group${nProducts > 1 ? "s" : ""} (one product each) with up to ${SHOPS_PER_PRODUCT} shops. Each group plays at its own pace. Products are given out at random when you start.` : ""}</p>
         <div class="row">
           <button id="start" ${ids.length ? "" : "disabled"}>▶ Start game</button>
           <button class="ghost" id="bots">+ Add 5 computer shops</button>
         </div>
-        <p class="muted">Computer shops are handy for a test run or to fill up a small class.</p>
+        <p class="muted">Computer shops are handy for a test run or to fill up a small group.</p>
       </div>
       <button class="ghost small" id="quit">Leave this game</button>`;
     $("#bots").onclick = async () => {
@@ -658,78 +731,97 @@ function teacherRender(code, g){
     $("#start").onclick = async () => {
       const latest = await DB.get("games/" + code);
       const a = assignProducts(latest.players || {});
-      await DB.update("games/" + code, {"players": a.players, "meta/markets": a.markets, "meta/week": 1, "meta/phase": "play", "meta/event": null});
+      const mk = {}; a.markets.forEach(pid => mk[pid] = {week: 1, phase: "play"});
+      await DB.update("games/" + code, {"players": a.players, "meta/markets": a.markets, "mk": mk, "meta/week": 1, "meta/phase": "play"});
     };
     $("#quit").onclick = home;
     return;
   }
 
   const rk = rankings(g);
-  const orders = g.orders || {};
-  const humanIds = ids.filter(id => !players[id].bot);
-  const done = humanIds.filter(id => orders[id] && orders[id].week === m.week).length;
   const markets = arr(m.markets);
+  const finished = markets.filter(pid => mstate(g, pid).phase === "ended").length;
   let top;
   if (m.phase === "play") {
-    const missing = humanIds.length - done;
     top = `
       <div class="card">
         <div class="row">
-          <div class="grow"><h2 style="margin:0">Week ${m.week} of ${m.maxWeeks}</h2>
-          <span class="muted">Game code <b>${code}</b> · ${done} of ${humanIds.length} students have sent their decision</span></div>
-          <button id="endWeek" ${tView.busy ? "disabled" : ""}>${tView.confirmEnd ? "End week anyway" : "End week " + m.week + " ▶"}</button>
+          <div class="grow"><h2 style="margin:0">Game ${code} · ${markets.length} group${markets.length > 1 ? "s" : ""}</h2>
+          <span class="muted">${finished} of ${markets.length} groups finished all ${m.maxWeeks} weeks · each group moves at its own pace</span></div>
         </div>
-        ${tView.confirmEnd && missing ? `<div class="notice yellow">${missing} student${missing > 1 ? "s haven't" : " hasn't"} sent a decision. They will keep last week's price and order nothing. Press again to continue.</div>` : ""}
-        ${eventBanner(m.event, "Students see:")}
-        ${m.week === m.maxWeeks ? `<div class="notice blue">This is the last week. Ending it will show the final results.</div>` : ""}
+        <label class="toggle"><input type="checkbox" id="autoChk" ${tView.auto ? "checked" : ""}> Start a group's next week automatically when all its students have sent</label>
       </div>
-      <div class="card"><h2>Who has sent their decision</h2><div class="grid2">
-        ${markets.map(pid => `<div><b>${P(pid).icon} ${P(pid).name}</b><div class="names" style="margin-top:6px">
-          ${ids.filter(id => players[id].product === pid).map(id => {
-            const pl = players[id], ok = pl.bot || (orders[id] && orders[id].week === m.week);
-            return `<span style="${ok ? "background:#dcf3e6" : ""}">${ok ? "✓" : "…"} ${pl.bot ? "🤖 " : ""}${esc(pl.name)}</span>`;
-          }).join("")}</div></div>`).join("")}
-      </div></div>`;
+      <div class="groups">${markets.map(pid => groupCard(g, pid)).join("")}</div>`;
   } else {
     const winners = markets.map(pid => (rk.byProd[pid] || [])[0]).filter(Boolean);
     top = `
       <div class="card center">
         <h2 style="font-size:24px">🏁 Game over!</h2>
-        <p class="muted">Final results after ${m.maxWeeks} weeks</p>
+        <p class="muted">All groups have finished ${m.maxWeeks} weeks</p>
         ${rk.rows[0] ? `<p style="font-size:20px">🏆 Best shop in class: <b>${esc(rk.rows[0].name)}</b> (${P(rk.rows[0].product).icon} ${P(rk.rows[0].product).name}) – profit ${pct(rk.rows[0].ret)} on starting cash</p>` : ""}
       </div>
-      <div class="card"><h2>Winner of each product</h2><div class="grid2">
+      <div class="card"><h2>Winner of each group</h2><div class="grid2">
         ${winners.map(r => `<div class="stat"><span>${P(r.product).icon} ${P(r.product).name}</span><b>${esc(r.name)}</b><span>Profit ${money(r.profit)}</span></div>`).join("")}
-      </div></div>
+      </div>
+      <div class="chips" style="margin-top:10px">${markets.map(pid => `<button data-mday="${pid}">🛍️ ${P(pid).icon} ${P(pid).name} – last market day</button>`).join("")}</div></div>
       <div class="card"><h2>What happened to the money? (all shops together)</h2>${classLessons(rk.rows)}</div>`;
   }
 
-  const lastW = m.phase === "ended" ? m.week : m.week - 1;
-  app.innerHTML = top + (lastW >= 1 ? `<button class="big" id="showMarket" style="margin-bottom:14px">🛍️ Show market day – week ${lastW}</button>` : "") + `
+  const anyPlayed = markets.some(pid => lastPlayed(g, pid) >= 1);
+  app.innerHTML = top + `
     <div class="card">
       <div class="tabs">
         <button data-tab="class" class="${tView.tab === "class" ? "on" : ""}">Class ranking</button>
-        <button data-tab="product" class="${tView.tab === "product" ? "on" : ""}">By product</button>
+        <button data-tab="product" class="${tView.tab === "product" ? "on" : ""}">By group</button>
         <button data-tab="race" class="${tView.tab === "race" ? "on" : ""}">🏁 Race</button>
       </div>
-      ${lastW < 1 ? `<p class="muted">Rankings appear after week 1 ends.</p>` : (tView.tab === "class" ? classTable(rk.rows) : tView.tab === "race" ? raceHTML(g, markets, lastW) : productTables(rk.byProd, markets, g, lastW))}
+      ${!anyPlayed ? `<p class="muted">Rankings appear after a group finishes week 1.</p>` : (tView.tab === "class" ? classTable(rk.rows) : tView.tab === "race" ? raceHTML(g, markets) : productTables(rk.byProd, markets, g))}
     </div>
     <div class="row"><button class="ghost small" id="quit">Leave this game</button>
     ${m.phase === "ended" ? `<button class="small" id="again">Start a new game</button>` : ""}</div>`;
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tView.tab = b.dataset.tab; teacherRender(code, g); });
   $("#quit").onclick = home;
   if ($("#again")) $("#again").onclick = teacherSetup;
-  if (tView.tab === "race" && lastW >= 1) raceWire(code, g, lastW);
-  if ($("#showMarket")) $("#showMarket").onclick = () => { tView.market = {prod: markets[0], wk: lastW}; teacherRender(code, g); };
-  if ($("#endWeek")) $("#endWeek").onclick = async () => {
-    const missing = humanIds.length - done;
-    if (missing && !tView.confirmEnd) { tView.confirmEnd = true; teacherRender(code, g); return; }
-    tView.confirmEnd = false; tView.busy = true; teacherRender(code, g);
-    try {
-      const latest = await DB.get("games/" + code);
-      if (latest.meta.week === m.week && latest.meta.phase === "play") await DB.update("games/" + code, runWeek(latest));
-    } finally { tView.busy = false; }
-  };
+  if (tView.tab === "race" && anyPlayed) raceWire(code, g);
+  app.querySelectorAll("[data-mday]").forEach(b => b.onclick = () => { tView.market = {prod: b.dataset.mday, wk: lastPlayed(g, b.dataset.mday)}; teacherRender(code, g); });
+  if ($("#autoChk")) $("#autoChk").onchange = e => { tView.auto = e.target.checked; localStorage.setItem("stockup-auto", tView.auto ? "on" : "off"); autoCheck(code, g); };
+  app.querySelectorAll("[data-end]").forEach(b => b.onclick = async () => {
+    const prod = b.dataset.end, s = mstate(g, prod);
+    const missing = groupIds(g, prod, true).filter(id => !hasSent(g, prod, id)).length;
+    if (missing && !tView.confirm[prod]) { tView.confirm[prod] = true; teacherRender(code, g); return; }
+    tView.confirm[prod] = false;
+    if (tView.timers[prod]) { clearTimeout(tView.timers[prod].timer); delete tView.timers[prod]; }
+    tView.busy[prod] = true; teacherRender(code, g);
+    try { await endGroupWeek(code, prod, s.week); } finally { tView.busy[prod] = false; teacherRender(code, tView.game || g); }
+  });
+}
+
+// One card per group on the lecturer's screen
+function groupCard(g, pid){
+  const p = P(pid), s = mstate(g, pid), m = g.meta;
+  const ids = groupIds(g, pid), humans = groupIds(g, pid, true);
+  const sent = humans.filter(id => hasSent(g, pid, id)).length;
+  const lp = lastPlayed(g, pid);
+  const missing = humans.length - sent;
+  if (s.phase === "ended") return `<div class="gcard done">
+      <div class="ghead"><b>${p.icon} ${p.name}</b><span class="pill green">Finished 🏁</span></div>
+      <p class="muted" style="margin:6px 0">All ${m.maxWeeks} weeks played.</p>
+      <button class="ghost small" data-mday="${pid}">🛍️ Last market day</button></div>`;
+  return `<div class="gcard">
+    <div class="ghead"><b>${p.icon} ${p.name}</b><span class="pill blue">Week ${s.week} of ${m.maxWeeks}</span></div>
+    ${s.event ? `<div class="gevent">${eventById(s.event).icon} ${eventById(s.event).title}</div>` : ""}
+    <div class="gbar"><i style="width:${humans.length ? sent / humans.length * 100 : 100}%"></i></div>
+    <div class="muted" style="font-size:13px">${sent} of ${humans.length} students have sent</div>
+    <div class="names" style="margin:8px 0">${ids.map(id => {
+      const pl = g.players[id], ok = pl.bot || hasSent(g, pid, id);
+      return `<span style="${ok ? "background:#dcf3e6" : ""}">${ok ? "✓" : "…"} ${pl.bot ? "🤖 " : ""}${esc(pl.name)}</span>`;
+    }).join("")}</div>
+    <div data-autonote="${pid}" class="hidden"></div>
+    ${tView.confirm[pid] && missing ? `<div class="notice yellow">${missing} student${missing > 1 ? "s haven't" : " hasn't"} sent. They'll keep last week's price and order nothing. Press again to continue.</div>` : ""}
+    <div class="row" style="margin-top:8px">
+      <button class="small" data-end="${pid}" ${tView.busy[pid] ? "disabled" : ""}>${tView.confirm[pid] ? "End anyway" : "End week " + s.week + " ▶"}</button>
+      ${lp >= 1 ? `<button class="ghost small" data-mday="${pid}">🛍️ Market day wk ${lp}</button>` : ""}
+    </div></div>`;
 }
 
 function teacherMarket(code, g){
@@ -737,53 +829,54 @@ function teacherMarket(code, g){
   if (app.dataset.mk === key) return; // keep the animation running while students submit
   app.dataset.mk = key;
   if (tView.stopAnim) tView.stopAnim();
-  const markets = arr(g.meta.markets), p = P(mk.prod);
+  const markets = arr(g.meta.markets).filter(pid => lastPlayed(g, pid) >= 1), p = P(mk.prod);
   app.className = "wide";
   app.innerHTML = `
     <div class="card">
       <div class="row"><h2 class="grow" style="margin:0;font-size:22px">🛍️ Market day – week ${mk.wk}: ${p.icon} ${p.name}</h2>
       <button class="ghost" id="backDash">← Back</button></div>
-      <div class="chips">${markets.map(pid => `<button data-mp="${pid}" class="${pid === mk.prod ? "on" : ""}">${P(pid).icon} ${P(pid).name}</button>`).join("")}</div>
-      ${eventBanner((g.events || {})["w" + mk.wk])}
+      <div class="chips">${markets.map(pid => `<button data-mp="${pid}" class="${pid === mk.prod ? "on" : ""}">${P(pid).icon} ${P(pid).name} (wk ${lastPlayed(g, pid)})</button>`).join("")}</div>
+      ${eventBanner((((g.events || {})[mk.prod]) || {})["w" + mk.wk])}
       <div class="mtotal">👥 <b>${marketData(g, mk.prod, mk.wk, null).reduce((a, x) => a + x.customers, 0)}</b> shoppers came for ${p.name} this week</div>
       <div id="tmkt" style="margin-top:12px"></div>
     </div>`;
   tView.stopAnim = playMarket($("#tmkt"), marketData(g, mk.prod, mk.wk, null), p, {wide: true, maxPeople: 50, picsPerShop: 20, key: "t", soundAll: true});
-  app.querySelectorAll("[data-mp]").forEach(b => b.onclick = () => { tView.market.prod = b.dataset.mp; teacherMarket(code, g); });
-  $("#backDash").onclick = () => { if (tView.stopAnim) tView.stopAnim(); tView.market = null; delete app.dataset.mk; teacherRender(code, g); };
+  app.querySelectorAll("[data-mp]").forEach(b => b.onclick = () => { const gg = tView.game || g; tView.market = {prod: b.dataset.mp, wk: lastPlayed(gg, b.dataset.mp)}; teacherMarket(code, gg); });
+  $("#backDash").onclick = () => { if (tView.stopAnim) tView.stopAnim(); tView.market = null; delete app.dataset.mk; teacherRender(code, tView.game || g); };
 }
 
-function raceRows(g, markets, wk){
+function raceRows(g, markets){
   const sel = tView.raceProd || "all";
   const rows = [];
   const hw = k => (g.history || {})["w" + k] || {};
   (sel === "all" ? markets : [sel]).forEach(pid => {
+    const wk = lastPlayed(g, pid); if (wk < 1) return;
     const p = P(pid), now = hw(wk)[pid] || {}, before = hw(wk - 1)[pid] || {};
     Object.keys(now).forEach(id => {
       const ret = c => c == null ? 0 : (c - startCash(p)) / startCash(p) * 100;
-      rows.push({id, name: now[id].name, icon: p.icon, now: ret(now[id].cash), before: wk > 1 ? ret((before[id] || {}).cash) : 0});
+      rows.push({id, name: now[id].name, icon: p.icon, wk, now: ret(now[id].cash), before: wk > 1 ? ret((before[id] || {}).cash) : 0});
     });
   });
   rows.sort((a, b) => b.now - a.now);
   return sel === "all" ? rows.slice(0, 10) : rows;
 }
-function raceHTML(g, markets, wk){
+function raceHTML(g, markets){
   const sel = tView.raceProd || "all";
-  const rows = raceRows(g, markets, wk);
+  const rows = raceRows(g, markets);
   return `<div class="chips" style="margin-bottom:10px"><button data-rp="all" class="${sel === "all" ? "on" : ""}">Whole class – top 10</button>
     ${markets.map(pid => `<button data-rp="${pid}" class="${sel === pid ? "on" : ""}">${P(pid).icon} ${P(pid).name}</button>`).join("")}</div>
-    <div class="race">${rows.map((r, i) => `<div class="lane"><div class="lname">${i + 1}. ${r.icon} ${esc(r.name)}</div>
-      <div class="track"><div class="runner" data-id="${r.id}"><span class="rpct">${pct(r.now)}</span><span class="rman">🏃</span></div><div class="flag">🏁</div></div></div>`).join("")}</div>
-    <p class="muted">Runners move by profit compared to starting cash, after week ${wk}.</p>`;
+    <div class="race">${rows.map((r, i) => `<div class="lane"><div class="lname">${i + 1}. ${r.icon} ${esc(r.name)} <span class="muted">wk ${r.wk}</span></div>
+      <div class="track"><div class="runner" data-id="${r.id}"><span class="rpct">${pct(r.now)}</span><span class="rman">🏃</span></div><div class="flag">🏁</div></div></div>`).join("") || `<p class="muted">This group hasn't finished a week yet.</p>`}</div>
+    <p class="muted">Runners move by profit compared to starting cash, after each group's latest week.</p>`;
 }
-function raceWire(code, g, wk){
+function raceWire(code, g){
   const markets = arr(g.meta.markets);
   app.querySelectorAll("[data-rp]").forEach(b => b.onclick = () => { tView.raceProd = b.dataset.rp; tView.raceKey = null; teacherRender(code, g); });
-  const rows = raceRows(g, markets, wk);
+  const rows = raceRows(g, markets);
   const all = rows.flatMap(r => [r.now, r.before]);
   const lo = Math.min(0, ...all), hi = Math.max(lo + 1, ...all);
   const pos = v => 2 + 76 * (v - lo) / (hi - lo);
-  const key = (tView.raceProd || "all") + "-" + wk;
+  const key = (tView.raceProd || "all") + "-" + markets.map(pid => lastPlayed(g, pid)).join(".");
   const animate = tView.raceKey !== key;
   tView.raceKey = key;
   rows.forEach(r => {
@@ -798,18 +891,19 @@ function classTable(rows){
   return `<table><tr><th>#</th><th>Shop</th><th>Product</th><th class="num">Profit</th><th class="num">Profit vs start cash</th></tr>
     ${rows.map(r => `<tr><td>${r.classRank}</td><td>${r.bot ? "🤖 " : ""}${esc(r.name)}</td><td>${P(r.product).icon} ${P(r.product).name}</td>
       <td class="num ${r.profit >= 0 ? "good" : "bad"}">${money(r.profit)}</td><td class="num"><b>${pct(r.ret)}</b></td></tr>`).join("")}</table>
-    <p class="muted">Products have different prices, so the class ranking uses profit compared to starting cash.</p>`;
+    <p class="muted">Products have different prices, so the class ranking uses profit compared to starting cash. Groups may be on different weeks.</p>`;
 }
-function productTables(byProd, markets, g, lastW){
-  const h = (g.history || {})["w" + lastW] || {};
+function productTables(byProd, markets, g){
   return `<div class="grid2">${markets.map(pid => {
-    const p = P(pid);
+    const p = P(pid), lw = lastPlayed(g, pid);
+    const h = ((g.history || {})["w" + lw] || {})[pid] || {};
     return `<div><h3>${p.icon} ${p.name} <span class="muted">(${lifeText(p)})</span></h3>
-    <table><tr><th>Shop</th><th class="num">Price wk ${lastW}</th><th class="num">Profit</th></tr>
-    ${(byProd[pid] || []).map(r => { const x = (h[pid] || {})[r.id] || {};
+    <table><tr><th>Shop</th><th class="num">Price wk ${lw >= 1 ? lw : "–"}</th><th class="num">Profit</th></tr>
+    ${(byProd[pid] || []).map(r => { const x = h[r.id] || {};
       return `<tr><td>${r.marketRank}. ${esc(r.name)}${x.ranOut ? ' <span class="pill red">ran out</span>' : ""}</td><td class="num">${x.price != null ? money(x.price) : "–"}</td><td class="num ${r.profit >= 0 ? "good" : "bad"}">${money(r.profit)}</td></tr>`; }).join("")}
     </table></div>`; }).join("")}</div>`;
 }
+
 function classLessons(rows){
   const s = k => rows.reduce((a, r) => a + (r.totals[k] || 0), 0);
   return `<div class="stats">
@@ -862,6 +956,8 @@ function studentRun(code, id){
     if (!g || !g.meta) { app.innerHTML = `<div class="card">This game has ended.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
     const me = (g.players || {})[id];
     if (!me) { app.innerHTML = `<div class="card">You're no longer in this game.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    S.full = g;
+    if (me.product && g.meta.phase !== "lobby") g = viewFor(g, me.product); // my group's own week
     const key = g.meta.phase + "-" + g.meta.week;
     S.game = g;
     if (key !== S.key) { S.key = key; studentRender(); }
@@ -1280,7 +1376,13 @@ function studentRefreshStatus(){
   const note = $("#sentNote");
   if (sent && !dirty) {
     note.className = "notice green";
-    note.innerHTML = "✓ Sent! You can still change it until your teacher ends the week.";
+    const ps = g.players || {}, os = g.orders || {};
+    const myProd = ps[S.id].product;
+    const hs = Object.keys(ps).filter(id => !ps[id].bot && ps[id].product === myProd);
+    const sentN = hs.filter(id => os[id] && os[id].week === g.meta.week).length;
+    note.innerHTML = sentN >= hs.length
+      ? "✓ Sent! Everyone is ready – the week is about to start…"
+      : `✓ Sent! Waiting for the other shops in your group (${sentN} of ${hs.length} ready). The next week starts automatically when everyone in your group has sent – you can still change your decision until then.`;
     $("#submit").textContent = "Update my decision";
   } else if (sent && dirty) {
     note.className = "notice yellow";
@@ -1303,7 +1405,7 @@ function studentEnd(g, me, p){
       <h2 style="font-size:24px">🏁 Game over!</h2>
       <div style="font-size:48px">${r ? (["🏆","🥈","🥉"][r.marketRank - 1] || "🛒") : "🛒"}</div>
       <p style="font-size:20px;margin:4px 0">You came <b>#${r ? r.marketRank : "?"}</b> of ${market.length} shops selling ${p.name}</p>
-      <p class="muted">Class ranking: #${r ? r.classRank : "?"} of ${rk.rows.length}</p>
+      <p class="muted">Class ranking: #${r ? r.classRank : "?"} of ${rk.rows.length}${S.full && S.full.meta.phase !== "ended" ? " so far – other groups are still playing" : ""}</p>
       <div class="stats">
         <div class="stat"><span>Total profit</span><b class="${r && r.profit >= 0 ? "good" : "bad"}">${money(r ? r.profit : 0)}</b></div>
         <div class="stat"><span>Profit vs starting cash</span><b>${r ? pct(r.ret) : "–"}</b></div>
