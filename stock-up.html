@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Up! – Shop Owner Game</title>
+<!--
+  STOCK UP! – a classroom game about inventory management.
+  Every student runs a shop. Up to 6 shops sell the same product and compete for customers.
+
+  HOW TO PLAY ON STUDENTS' PHONES (one-time setup, about 10 minutes):
+   1. Go to https://console.firebase.google.com and create a free project.
+   2. In the project, open "Build > Realtime Database" and click "Create database".
+      Choose a location (for example asia-southeast1) and start in "test mode".
+   3. In "Rules", paste this and click Publish:
+        { "rules": { "games": { ".read": true, ".write": true } } }
+   4. Open Project settings (gear icon) > "Your apps" > the </> (web) button, register an app,
+      and copy the firebaseConfig values into FIREBASE_CONFIG below.
+  Without these settings, the game runs in "Practice mode": it only works in browser tabs on ONE computer.
+-->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --blue:#1d5bd6; --navy:#0b2f6b; --sky:#eaf1ff; --line:#cfdcf5; --white:#fff;
+    --text:#13254a; --muted:#5a6b8c; --good:#1d7f4e; --bad:#c0392b; --warn:#b06a00;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--sky);color:var(--text);font-size:16px;line-height:1.45}
+  header{background:var(--navy);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  header h1{font-size:20px;margin:0}
+  header .tag{font-size:12px;background:rgba(255,255,255,.15);padding:3px 8px;border-radius:20px}
+  main{max-width:760px;margin:0 auto;padding:14px}
+  main.wide{max-width:1100px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(11,47,107,.06)}
+  .card h2{font-size:17px;margin:0 0 10px;color:var(--navy)}
+  .card h3{font-size:15px;margin:12px 0 6px;color:var(--navy)}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:2px solid var(--blue);background:var(--blue);color:#fff;padding:12px 16px;font-weight:600}
+  button.ghost{background:#fff;color:var(--blue)}
+  button.small{padding:6px 10px;font-size:14px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.big{width:100%;font-size:18px;padding:16px}
+  input[type=text],input[type=number]{font:inherit;padding:12px;border:2px solid var(--line);border-radius:10px;width:100%;color:var(--text)}
+  input:focus{outline:none;border-color:var(--blue)}
+  label{font-weight:600;display:block;margin:8px 0 4px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .grow{flex:1}
+  .muted{color:var(--muted);font-size:14px}
+  .good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+  .center{text-align:center}
+  .code{font-size:56px;letter-spacing:10px;font-weight:800;color:var(--blue);text-align:center;margin:6px 0}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+  .stat{background:var(--sky);border-radius:10px;padding:10px}
+  .stat b{display:block;font-size:20px;color:var(--navy)}
+  .stat span{font-size:13px;color:var(--muted)}
+  .stat b.good{color:var(--good)} .stat b.bad{color:var(--bad)} .stat b.warn{color:var(--warn)}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:13px}
+  td.num,th.num{text-align:right}
+  tr.me td{background:#e3ecff;font-weight:700}
+  .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700}
+  .pill.blue{background:#dbe7ff;color:var(--blue)} .pill.red{background:#fde3e0;color:var(--bad)} .pill.green{background:#dcf3e6;color:var(--good)}
+  .choice{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .choice button{background:#fff;color:var(--text);border:2px solid var(--line);text-align:left;font-weight:500}
+  .choice button b{display:block;color:var(--navy)}
+  .choice button.on{border-color:var(--blue);background:#e3ecff}
+  .stepper{display:flex;gap:6px;align-items:center}
+  .stepper input{text-align:center;font-size:22px;font-weight:700}
+  .stepper button{min-width:56px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chips button{padding:6px 12px;font-size:14px;background:#fff;color:var(--blue)}
+  .bill{background:var(--sky);border-radius:10px;padding:10px 12px;margin-top:10px}
+  .bill div{display:flex;justify-content:space-between;padding:2px 0}
+  .bill .total{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-weight:700}
+  input[type=range]{width:100%;accent-color:var(--blue);height:30px}
+  .priceBig{font-size:34px;font-weight:800;color:var(--blue);text-align:center}
+  .notice{padding:10px 12px;border-radius:10px;margin-top:10px;font-size:14px}
+  .notice.red{background:#fde3e0;color:var(--bad)}
+  .notice.yellow{background:#fff3d6;color:var(--warn)}
+  .notice.blue{background:#dbe7ff;color:var(--navy)}
+  .notice.green{background:#dcf3e6;color:var(--good)}
+  .batch{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;background:var(--sky);margin-bottom:6px}
+  .batch.soon{background:#fde3e0}
+  .names{display:flex;flex-wrap:wrap;gap:6px}
+  .names span{background:var(--sky);border:1px solid var(--line);padding:4px 10px;border-radius:20px;font-size:14px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .tabs{display:flex;gap:6px;margin-bottom:10px}
+  .tabs button{background:#fff;color:var(--blue);padding:8px 12px}
+  .tabs button.on{background:var(--blue);color:#fff}
+  details summary{cursor:pointer;font-weight:700;color:var(--navy)}
+  .hidden{display:none}
+  .sticky{position:sticky;bottom:0;background:linear-gradient(transparent,var(--sky) 30%);padding:14px 0 6px}
+
+  /* ---- game look ---- */
+  .topbar{display:grid;grid-template-columns:1.5fr 1fr 1.2fr 1.2fr;gap:6px;background:var(--navy);color:#fff;border-radius:14px;padding:10px;margin-bottom:14px}
+  .topbar div{display:flex;flex-direction:column;min-width:0}
+  .topbar span{font-size:11px;opacity:.75}
+  .topbar b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar b.good{color:#8ff0bd} .topbar b.bad{color:#ffb4aa}
+  .mini{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
+  .mini div{background:var(--sky);border-radius:10px;padding:8px 2px}
+  .mini b{display:block;font-size:18px} .mini span{font-size:11px;color:var(--muted)}
+  .mini b.good{color:var(--good)} .mini b.bad{color:var(--bad)}
+  .awning{height:34px;border-radius:12px 12px 0 0;background:repeating-linear-gradient(90deg,var(--blue) 0 26px,#fff 26px 52px);border:2px solid var(--blue);border-bottom:none;position:relative}
+  .awning:after{content:"";position:absolute;left:-2px;right:-2px;bottom:-10px;height:10px;background:radial-gradient(circle at 13px 0,var(--blue) 12px,transparent 13px) 0 0/26px 10px repeat-x}
+  .awning.small{height:18px;background:repeating-linear-gradient(90deg,var(--blue) 0 12px,#fff 12px 24px)}
+  .awning.small:after{height:6px;bottom:-6px;background:radial-gradient(circle at 6px 0,var(--blue) 6px,transparent 7px) 0 0/12px 6px repeat-x}
+  .mstore.me .awning.small{background:repeating-linear-gradient(90deg,#f2a900 0 12px,#fff 12px 24px);border-color:#f2a900}
+  .mstore.me .awning.small:after{background:radial-gradient(circle at 6px 0,#f2a900 6px,transparent 7px) 0 0/12px 6px repeat-x}
+  .shop{position:relative;border:2px solid var(--blue);border-radius:14px;background:#fff;overflow:visible}
+  .shop .awning{border:none;border-radius:12px 12px 0 0}
+  .shopSign{text-align:center;font-weight:800;color:var(--navy);margin-top:14px;font-size:18px}
+  .shopTag{position:absolute;right:10px;top:44px;background:#fff6d6;border:2px solid #e0b100;color:#7a5600;font-weight:800;padding:4px 10px;border-radius:6px;transform:rotate(6deg);box-shadow:0 2px 4px rgba(0,0,0,.1)}
+  .shelfCount{text-align:center;font-size:40px;font-weight:900;color:var(--blue);line-height:1.1;margin-top:4px}
+  .shelfCount small{font-size:15px;color:var(--muted);font-weight:600}
+  .shelf{margin:8px 12px 14px;padding:6px 6px 0;display:flex;flex-wrap:wrap;gap:0;min-height:60px;
+    background:repeating-linear-gradient(180deg,transparent 0 34px,#9db8ea 34px 40px);border-left:6px solid #9db8ea;border-right:6px solid #9db8ea}
+  .shelf span{font-size:26px;width:10%;text-align:center;height:40px;line-height:34px}
+  .shelf span.exp{filter:drop-shadow(0 0 3px #e0301e) drop-shadow(0 0 2px #e0301e);opacity:.8}
+  .emptyShelf{width:100%;text-align:center;color:var(--bad);font-weight:700;padding:14px 0}
+  .merchant{position:relative;overflow:hidden;padding-top:0}
+  .merchant .stall{height:22px;margin:0 -16px 10px;background:repeating-linear-gradient(90deg,#0b2f6b 0 22px,#fff 22px 44px)}
+  .mHead{display:flex;gap:10px;align-items:flex-start}
+  .mFace{font-size:58px;line-height:1}
+  .bubble{position:relative;background:var(--sky);border:2px solid var(--line);border-radius:14px;padding:10px 12px;font-size:15px;flex:1;margin-top:6px}
+  .bubble:before{content:"";position:absolute;left:-10px;top:16px;border:8px solid transparent;border-right-color:var(--line)}
+  .mName{font-weight:800;color:var(--navy);margin-top:6px}
+  .big-emoji{font-size:30px;display:block}
+  .chips button.on{background:var(--blue);color:#fff}
+  .crateArea{position:relative;margin-top:12px;background:#f6f9ff;border:2px dashed var(--line);border-radius:12px;padding:10px;min-height:70px}
+  .crates{display:flex;flex-wrap:wrap}
+  .crates span{font-size:24px;width:10%;text-align:center;animation:pop .25s ease}
+  .crates em{font-weight:800;color:var(--blue);padding:6px}
+  .crateNote{width:100%;font-size:13px;color:var(--muted);text-align:center;margin-top:4px}
+  .discount{position:absolute;right:-6px;top:-14px;background:#e0301e;color:#fff;font-weight:900;padding:6px 10px;border-radius:8px;transform:rotate(8deg);box-shadow:0 2px 6px rgba(0,0,0,.2);z-index:2;animation:pop .3s ease}
+  .receipt{background:#fff;border:1px dashed #9db8ea;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+  .rcpt{text-align:center;font-weight:800;letter-spacing:2px;justify-content:center!important}
+  .priceRow{text-align:center;margin:6px 0 10px}
+  .hangTag{display:inline-block;background:#fff6d6;border:3px solid #e0b100;color:#7a5600;font-size:34px;font-weight:900;padding:6px 22px;border-radius:10px;position:relative}
+  .hangTag:before{content:"";position:absolute;left:12px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:#fff;border:2px solid #e0b100}
+  .rivalTags{display:flex;flex-wrap:wrap;gap:8px}
+  .rtag{background:#fff6d6;border:2px solid #e0b100;border-radius:8px;padding:4px 10px;text-align:center;min-width:84px}
+  .rtag b{display:block;color:#7a5600;font-size:17px} .rtag span{font-size:12px;color:var(--muted)}
+  .rtag i{display:block;font-style:normal;font-size:11px;color:var(--bad);font-weight:700}
+  .rtag.me{border-color:var(--blue);background:#e3ecff} .rtag.me b{color:var(--blue)}
+  /* market day */
+  .market{position:relative;background:linear-gradient(#fff 0,#fff 72%,#dfe8f8 72%);border-radius:12px;border:1px solid var(--line);overflow:hidden;padding:10px 8px 0}
+  .mstores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .market.wide .mstores{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .mstore{position:relative;border:2px solid var(--blue);border-radius:10px;background:#fff;text-align:center;padding-bottom:6px;overflow:visible}
+  .mstore.me{border-color:#f2a900;box-shadow:0 0 0 3px #ffe9a8}
+  .mstore .awning{border:none;border-radius:8px 8px 0 0}
+  .mname{font-size:12px;font-weight:700;margin-top:8px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mtag{display:inline-block;background:#fff6d6;border:2px solid #e0b100;color:#7a5600;font-weight:900;font-size:16px;border-radius:6px;padding:0 8px;margin:3px 0}
+  .market.wide .mtag{font-size:22px}
+  .market.wide .soldout{top:96px;font-size:16px}
+  .mshelf{display:flex;flex-wrap:wrap;justify-content:center;min-height:44px;padding:2px 4px;background:repeating-linear-gradient(180deg,transparent 0 19px,#c5d6f3 19px 22px)}
+  .mshelf span{font-size:15px;width:25%;line-height:22px}
+  .market.wide .mshelf span{width:20%;font-size:24px;line-height:34px}
+  .market.wide .mshelf{min-height:72px;background:repeating-linear-gradient(180deg,transparent 0 31px,#c5d6f3 31px 35px)}
+  .market.wide .mname{font-size:15px}
+  .market.wide .person{font-size:30px}
+  .mshelf em{font-size:12px;color:var(--bad);font-style:normal;padding-top:12px}
+  .msold{font-size:12px;color:var(--muted)} .msold b{font-size:18px;color:var(--good)}
+  .market.wide .msold b{font-size:24px}
+  .soldout{position:absolute;left:50%;top:74px;transform:translateX(-50%) rotate(-12deg);background:#e0301e;color:#fff;font-weight:900;font-size:13px;padding:3px 8px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+  .mrev{font-size:12px;font-weight:800;color:var(--navy);background:var(--sky);border-radius:6px;margin:4px 6px 0;padding:2px}
+  .mstore.ding{animation:ding .35s ease}
+  .coin{position:absolute;left:50%;top:auto;bottom:28px;transform:translateX(-50%);color:#fff;background:var(--good);border-radius:20px;padding:1px 7px;font-weight:900;font-size:12px;animation:rise .9s ease forwards;pointer-events:none;white-space:nowrap;z-index:3}
+  .street{height:110px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:13px;color:var(--muted);font-weight:600}
+  .people{position:absolute;inset:0;pointer-events:none}
+  .person{position:absolute;left:0;top:0;font-size:22px;transition-property:transform,opacity;transition-timing-function:ease-in-out;will-change:transform}
+  .person.in{opacity:0;transition-duration:.3s!important}
+  .mlegend{text-align:center;margin:6px 0}
+  @keyframes pop{from{transform:scale(.3)}to{transform:scale(1)}}
+  @keyframes ding{50%{transform:scale(1.06)}}
+  @keyframes rise{from{opacity:1;bottom:28px}to{opacity:0;bottom:60px}}
+
+  .sound{background:rgba(255,255,255,.15);border:none;padding:4px 8px;font-size:18px;border-radius:20px}
+  .event{display:flex;gap:12px;align-items:center;background:linear-gradient(90deg,#fff3d6,#fff);border:2px solid #e0b100;border-radius:14px;padding:10px 12px;margin:0 0 14px;animation:pop .35s ease}
+  .card .event{margin:10px 0 4px}
+  .evIcon{font-size:38px;line-height:1}
+  .event b{display:block;color:#7a5600;font-size:17px} .event span{font-size:14px;color:var(--text)}
+  .after{display:flex;flex-direction:column;gap:3px;margin-top:2px}
+  .mrev,.mrent,.mbin,.mbadges{font-size:12px;font-weight:800;border-radius:6px;margin:0 6px;padding:2px;animation:pop .3s ease}
+  .mrev{background:var(--sky);color:var(--navy);margin-top:4px}
+  .mrent{background:#fff3d6;color:#7a5600}
+  .mbin{background:#fde3e0;color:var(--bad);position:relative}
+  .falling{position:absolute;left:0;right:0;top:-30px;pointer-events:none}
+  .falling i{font-style:normal;display:inline-block;animation:fall .8s ease-in forwards;opacity:0}
+  .mbadges{font-size:20px;background:none;letter-spacing:2px}
+  .market.wide .mrev,.market.wide .mrent,.market.wide .mbin{font-size:14px}
+  .market.wide .mbadges{font-size:28px}
+  .blegend{text-align:center;font-size:13px;margin-bottom:6px}
+  @keyframes fall{0%{opacity:1;transform:translateY(-10px) rotate(0)}100%{opacity:0;transform:translateY(34px) rotate(160deg)}}
+  .race{display:flex;flex-direction:column;gap:6px}
+  .lane{display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:center}
+  .lname{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track{position:relative;height:44px;border-radius:10px;background:repeating-linear-gradient(90deg,#eaf1ff 0 40px,#f6f9ff 40px 80px);border:1px solid var(--line)}
+  .runner{position:absolute;top:2px;left:2%;transition:left 1.8s cubic-bezier(.3,.7,.3,1);display:flex;align-items:center;gap:4px}
+  .rman{font-size:30px;display:inline-block;transform:scaleX(-1)}
+  .runner.running .rman{animation:bob .25s infinite alternate}
+  .rpct{background:var(--blue);color:#fff;font-weight:800;font-size:12px;border-radius:10px;padding:1px 6px;order:2}
+  .flag{position:absolute;right:6px;top:6px;font-size:24px}
+  @keyframes bob{from{transform:scaleX(-1) translateY(0)}to{transform:scaleX(-1) translateY(-5px)}}
+  .badgeList{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .badgeList div{background:var(--sky);border-radius:12px;padding:10px;text-align:center}
+  .badgeList span{font-size:34px;display:block} .badgeList b{display:block;color:var(--navy)} .badgeList i{font-style:normal;color:var(--muted);font-size:13px}
+
+  .forecast{margin-top:10px;border-radius:12px;padding:10px 12px;border:2px solid var(--line);background:#fff}
+  .forecast.ok{border-color:#9fd8b8;background:#f1fbf5}
+  .forecast.short{border-color:#f0a39a;background:#fff4f2}
+  .forecast.extra{border-color:#f0cf7a;background:#fffaf0}
+  .fcRow{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+  .fcRow b{font-size:18px;color:var(--navy);white-space:nowrap} .fcRow small{font-size:12px;color:var(--muted);font-weight:500}
+  .fcMsg{margin-top:6px;font-weight:600;font-size:14px}
+  .forecast.short .fcMsg{color:var(--bad)} .forecast.ok .fcMsg{color:var(--good)} .forecast.extra .fcMsg{color:var(--warn)}
+  .fcNote{font-size:12px;color:var(--muted);margin-top:4px}
+
+  .share{margin-top:10px;font-size:14px}
+  .shareBar{height:12px;border-radius:6px;background:var(--sky);overflow:hidden;margin-bottom:4px}
+  .shareBar i{display:block;height:100%;background:var(--blue);border-radius:6px}
+  .mtotal{text-align:center;font-size:16px;margin:4px 0 10px;color:var(--navy)} .mtotal b{font-size:22px;color:var(--blue)}
+  .floorNote{font-size:13px;color:var(--muted);text-align:center;margin-top:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛒 Stock Up!</h1>
+  <div style="display:flex;gap:8px;align-items:center"><span class="tag" id="modeTag"></span><button class="sound" id="soundBtn" title="Sound on or off"></button></div>
+</header>
+<main id="app"></main>
+
+<script>
+/* ======================= SETTINGS ======================= */
+// Paste your Firebase settings here (see the note at the top of this file).
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyC91BtJTdQGk4lOLYs-IcmGHcsOwBdCxIk",
+  authDomain: "stock-up-game.firebaseapp.com",
+  databaseURL: "https://stock-up-game-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "stock-up-game",
+  storageBucket: "stock-up-game.firebasestorage.app",
+  messagingSenderId: "190247140789",
+  appId: "1:190247140789:web:9aa3e2e3147e531d3f2dfc"
+};
+
+const SHOPS_PER_PRODUCT = 6;       // max shops competing for one product
+const CUSTOMERS_PER_SHOP = 100;    // customers per shop per week at the usual price
+const BELOW_COST_LIMIT = 0.20;     // students may sell up to 20% below what their stock cost them
+const START_CASH_TIMES = 300;      // starting cash = 300 x the normal buying price (Fresh Milk: $600)
+const WALK_ON_SHARE = 0.5;         // share of turned-away customers who try another shop (the rest go home)
+const BUYBACK_SHARE = 0.5;         // at the end, Mr Tan buys back leftover stock at 50% of what it cost
+const START_STOCK = 150;           // units each shop starts with (100 for products that last only 1 week)
+const EXPRESS_EXTRA = 0.30;        // express delivery: +30% on the unit price
+// Quantity discounts (price per unit as a share of the normal price)
+const TIERS = [
+  {min:1,   f:1.00, label:"1–49"},
+  {min:50,  f:0.90, label:"50–99"},
+  {min:100, f:0.80, label:"100–199"},
+  {min:200, f:0.70, label:"200 or more"}
+];
+// c = normal buying price per unit. Everything else scales from c, so all products are equally fair:
+// usual selling price = 2c, delivery fee = 20c per order, storage = 0.15c per unit per week,
+// starting cash = 500c, selling price allowed between c and 4c. life = weeks before it expires (0 = never).
+const PRODUCTS = {
+  milk:{name:"Fresh Milk",icon:"🥛",c:2,life:2},
+  eggs:{name:"Eggs",icon:"🥚",c:3,life:3},
+  rice:{name:"Rice",icon:"🍚",c:10,life:8},
+  soap:{name:"Soap",icon:"🧼",c:1.5,life:0},
+  bread:{name:"Bread",icon:"🍞",c:1.5,life:1},
+  yogurt:{name:"Yogurt",icon:"🥣",c:1.5,life:3},
+  noodles:{name:"Instant Noodles",icon:"🍜",c:1,life:8},
+  batteries:{name:"Batteries",icon:"🔋",c:4,life:0},
+  bananas:{name:"Bananas",icon:"🍌",c:1,life:2},
+  mooncakes:{name:"Mooncakes",icon:"🥮",c:8,life:4},
+  biscuits:{name:"Biscuits",icon:"🍪",c:2,life:6},
+  toothpaste:{name:"Toothpaste",icon:"🪥",c:3,life:0},
+  flowers:{name:"Fresh Flowers",icon:"💐",c:5,life:1},
+  cheese:{name:"Cheese",icon:"🧀",c:4,life:4},
+  coffee:{name:"Coffee Beans",icon:"☕",c:6,life:8},
+  phonecases:{name:"Phone Cases",icon:"📱",c:5,life:0}
+};
+const PRODUCT_ORDER = Object.keys(PRODUCTS);
+// Surprise events: announced at the start of a week, change how many customers come.
+const EVENTS = [
+  {id:"festival", icon:"🎉", title:"Festival week!", text:"About 50% more customers are coming to shop this week.", mult:1.5},
+  {id:"payday", icon:"💰", title:"Payday week!", text:"People just got paid – about 25% more customers this week.", mult:1.25},
+  {id:"rain", icon:"🌧️", title:"Rainy week", text:"Heavy rain is forecast – about 25% fewer shoppers this week.", mult:0.75},
+  {id:"holiday", icon:"🏖️", title:"School holidays", text:"Many families are away – about 20% fewer customers this week.", mult:0.8}
+];
+const EVENT_CHANCE = 0.35; // chance of a surprise in any week after week 1
+const eventById = id => EVENTS.find(e => e.id === id) || null;
+function pickEvent(){ return Math.random() < EVENT_CHANCE ? EVENTS[Math.floor(Math.random() * EVENTS.length)].id : null; } // mixes fresh / long-life / never-expires
+
+/* ======================= HELPERS ======================= */
+const $ = s => document.querySelector(s);
+const app = $("#app");
+const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+const r2 = n => Math.round(n * 100) / 100;
+const arr = x => Array.isArray(x) ? x.filter(Boolean) : (x ? Object.values(x).filter(Boolean) : []);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+function money(n){ const neg = n < 0; n = Math.abs(n); const s = n >= 1000 ? Math.round(n).toLocaleString() : n.toFixed(2); return (neg ? "−$" : "$") + s; }
+function pct(n){ return (n >= 0 ? "+" : "−") + Math.abs(n).toFixed(0) + "%"; }
+const P = id => PRODUCTS[id];
+const refPrice = p => r2(p.c * 2);
+const deliveryFee = p => r2(p.c * 20);
+const storageCost = p => r2(p.c * 0.15);
+const startCash = p => r2(p.c * START_CASH_TIMES);
+// Average cost per unit of everything the shop can sell this week (shelf + express arriving today)
+function avgCost(stock, p, extraQty, extraUnitCost){
+  let q = 0, v = 0;
+  arr(stock).forEach(b => { q += b.q; v += b.q * b.uc; });
+  if (extraQty) { q += extraQty; v += extraQty * extraUnitCost; }
+  return q ? v / q : p.c;
+}
+// Lowest price a shop may charge: 20% below its own average cost, rounded up to the price step
+function priceFloor(stock, p, extraQty, extraUnitCost){
+  const step = priceStep(p), raw = avgCost(stock, p, extraQty, extraUnitCost) * (1 - BELOW_COST_LIMIT);
+  return r2(Math.ceil(raw / step - 1e-9) * step);
+}
+const maxPrice = p => r2(p.c * 4);
+const priceStep = p => p.c <= 2 ? 0.05 : (p.c <= 5 ? 0.1 : 0.25);
+const lifeText = p => p.life === 0 ? "never expires" : (p.life === 1 ? "lasts 1 week" : "lasts " + p.life + " weeks");
+const NEVER = 9999;
+function tierFor(q){ let t = TIERS[0]; TIERS.forEach(x => { if (q >= x.min) t = x; }); return t; }
+// Estimated shoppers for the whole market this week (if every shop charges the usual price).
+function marketEstimate(g, me){
+  const n = Object.values(g.players || {}).filter(x => x.product === me.product).length;
+  const ev = eventById(g.meta.event);
+  return {n, total: Math.round(CUSTOMERS_PER_SHOP * n * (ev ? ev.mult : 1) / 10) * 10};
+}
+function quote(p, qty, speed){
+  qty = Math.max(0, Math.floor(qty || 0));
+  if (!qty) return {qty:0, unit:0, goods:0, fee:0, total:0, perUnit:0, tier:null};
+  const tier = tierFor(qty);
+  let unit = p.c * tier.f;
+  if (speed === "express") unit *= (1 + EXPRESS_EXTRA);
+  unit = r2(unit);
+  const goods = r2(unit * qty), fee = deliveryFee(p), total = r2(goods + fee);
+  return {qty, unit, goods, fee, total, perUnit: total / qty, tier};
+}
+function rand(a, b){ return a + Math.random() * (b - a); }
+function makeId(){ return "p" + Math.random().toString(36).slice(2, 10); }
+function makeCode(){ const L = "ABCDEFGHJKMNPQRSTUVWXYZ"; let s = ""; for (let i = 0; i < 4; i++) s += L[Math.floor(Math.random() * L.length)]; return s; }
+
+/* ======================= DATABASE (Firebase or practice mode) ======================= */
+const useFirebase = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL && window.firebase);
+let DB;
+if (useFirebase) {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const fdb = firebase.database();
+  DB = {
+    get: async path => (await fdb.ref(path).once("value")).val(),
+    set: (path, v) => fdb.ref(path).set(v),
+    update: (path, obj) => fdb.ref(path).update(obj),
+    on(path, cb){ const ref = fdb.ref(path); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); }
+  };
+} else {
+  // Practice mode: shared between tabs on this computer only.
+  const KEY = "stockup-practice-db";
+  const subs = [];
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
+  const parts = path => path.split("/").filter(Boolean);
+  const getP = (o, path) => { for (const k of parts(path)) { if (o == null) return null; o = o[k]; } return o === undefined ? null : o; };
+  const setP = (o, path, v) => {
+    const ks = parts(path); let cur = o;
+    for (let i = 0; i < ks.length - 1; i++) { if (cur[ks[i]] == null || typeof cur[ks[i]] !== "object") cur[ks[i]] = {}; cur = cur[ks[i]]; }
+    if (v === null || v === undefined) delete cur[ks[ks.length - 1]]; else cur[ks[ks.length - 1]] = clone(v);
+  };
+  const notify = () => subs.slice().forEach(h => h());
+  const write = d => { localStorage.setItem(KEY, JSON.stringify(d)); setTimeout(notify, 0); };
+  window.addEventListener("storage", e => { if (e.key === KEY) notify(); });
+  DB = {
+    get: async path => clone(getP(read(), path)),
+    set: async (path, v) => { const d = read(); setP(d, path, v); write(d); },
+    update: async (path, obj) => { const d = read(); for (const k in obj) setP(d, path + "/" + k, obj[k]); write(d); },
+    on(path, cb){ const h = () => cb(clone(getP(read(), path))); subs.push(h); setTimeout(h, 0); return () => { const i = subs.indexOf(h); if (i >= 0) subs.splice(i, 1); }; }
+  };
+}
+$("#modeTag").textContent = useFirebase ? "Online game" : "Practice mode";
+$("#modeTag").title = useFirebase ? "" : "Practice mode: works only in tabs on this computer";
+
+/* ======================= SOUND ======================= */
+const Sound = {
+  on: localStorage.getItem("stockup-sound") !== "off", ctx: null, last: 0,
+  unlock(){ try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === "suspended") this.ctx.resume(); } catch(e){} },
+  play(kind){
+    if (!this.on || !this.ctx) return;
+    const now = performance.now();
+    if (kind === "coin" && now - this.last < 70) return;
+    this.last = now;
+    const tunes = {coin: [[1320, 0], [1760, .07]], sad: [[440, 0], [330, .12]], bin: [[200, 0], [140, .1]], fanfare: [[523, 0], [659, .12], [784, .24], [1047, .36]], rent: [[660, 0], [550, .08]]};
+    try {
+      const c = this.ctx;
+      (tunes[kind] || tunes.coin).forEach(([f, t]) => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = kind === "bin" ? "sawtooth" : "triangle"; o.frequency.value = f;
+        const at = c.currentTime + t;
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.12, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
+        o.connect(g); g.connect(c.destination); o.start(at); o.stop(at + 0.2);
+      });
+    } catch(e){}
+  }
+};
+document.addEventListener("click", () => Sound.unlock());
+
+/* ======================= GAME ENGINE (runs on the teacher's screen) ======================= */
+function assignProducts(players){
+  const ids = Object.keys(players).sort(() => Math.random() - 0.5);
+  const m = Math.max(1, Math.min(PRODUCT_ORDER.length, Math.ceil(ids.length / SHOPS_PER_PRODUCT)));
+  const used = PRODUCT_ORDER.slice(0, m);
+  const out = clone(players);
+  ids.forEach((id, i) => {
+    const pid = used[i % m], p = P(pid);
+    Object.assign(out[id], {
+      product: pid, cash: startCash(p), price: refPrice(p),
+      stock: [{q: p.life === 1 ? 100 : START_STOCK, exp: p.life ? p.life : NEVER, uc: p.c}],
+      totals: {sold:0, turned:0, thrown:0, thrownValue:0, storage:0, revenue:0, spend:0}
+    });
+  });
+  return {players: out, markets: used};
+}
+
+function botDecision(pl, p, w, maxW, ev){
+  // A simple but sensible computer shop: aims for its fair share, reacts to events, clears old stock.
+  const stock = arr(pl.stock);
+  const now = stock.reduce((s, b) => s + b.q, 0);
+  const expiring = stock.filter(b => b.exp === w).reduce((s, b) => s + b.q, 0);
+  const lastsPast = stock.filter(b => b.exp > w).reduce((s, b) => s + b.q, 0);
+  const need = CUSTOMERS_PER_SHOP * (ev ? ev.mult : 1);
+  let price = refPrice(p) * rand(0.9, 1.1);
+  if (expiring > need * 0.8) price = refPrice(p) * rand(0.8, 0.88);   // clearance sale
+  else if (now < need * 0.7) price = refPrice(p) * rand(1.05, 1.15); // short of stock: charge more
+  price = r2(Math.min(maxPrice(p), price));
+  if (now < need * 0.8) {
+    const qty = Math.max(50, Math.round((need - now) / 10) * 10);
+    if (quote(p, qty, "express").total <= pl.cash) return {qty, speed: "express", price};
+  }
+  if (w >= maxW) return {qty: 0, speed: "normal", price};
+  let qty = Math.max(0, Math.round((CUSTOMERS_PER_SHOP * 1.1 - Math.max(0, lastsPast - need)) / 10) * 10);
+  while (qty && quote(p, qty, "normal").total > pl.cash) qty -= 10;
+  return {qty, speed: "normal", price};
+}
+
+function sellFIFO(stock, n){
+  stock.sort((a, b) => a.exp - b.exp);
+  let left = n;
+  for (const b of stock) { const t = Math.min(b.q, left); b.q -= t; left -= t; if (!left) break; }
+  return n - left;
+}
+
+function runWeek(game){
+  const w = game.meta.week, maxW = game.meta.maxWeeks;
+  const players = clone(game.players || {});
+  const orders = game.orders || {};
+  const markets = {};
+  for (const id in players) { const pl = players[id]; if (pl.product) (markets[pl.product] = markets[pl.product] || []).push(id); }
+  const hist = {};
+  for (const prod in markets) {
+    const p = P(prod), ids = markets[prod];
+    const st = {};
+    // 1) Orders and prices
+    ids.forEach(id => {
+      const pl = players[id];
+      pl.stock = arr(pl.stock);
+      let o = orders[id] && orders[id].week === w ? orders[id] : null;
+      if (!o) o = pl.bot ? botDecision(pl, p, w, maxW, eventById(game.meta.event)) : {qty: 0, speed: "normal", price: pl.price};
+      let price = Number(o.price) || pl.price;
+      let speed = o.speed === "express" ? "express" : "normal";
+      let qty = Math.max(0, Math.floor(Number(o.qty) || 0));
+      if (speed === "normal" && w >= maxW) qty = 0;            // would arrive after the game ends
+      let q = quote(p, qty, speed);
+      if (q.total > pl.cash + 0.001) { q = quote(p, 0, speed); qty = 0; } // not enough cash
+      if (qty && speed === "express") pl.stock.push({q: qty, exp: p.life ? w + p.life - 1 : NEVER, uc: r2(q.perUnit)});
+      price = r2(Math.min(maxPrice(p), Math.max(priceFloor(pl.stock, p), price)));
+      st[id] = {price, speed, qty, spend: q.total, perUnit: q.perUnit, cost: r2(avgCost(pl.stock, p))};
+      pl.price = price;
+    });
+    // 2) Customers
+    const n = ids.length, ref = refPrice(p);
+    const avg = ids.reduce((s, id) => s + st[id].price, 0) / n;
+    const ev = eventById(game.meta.event);
+    const total = Math.max(0, Math.round(CUSTOMERS_PER_SHOP * n * (ev ? ev.mult : 1) * rand(0.85, 1.15) * Math.pow(ref / avg, 1.5)));
+    const wts = ids.map(id => Math.pow(ref / st[id].price, 2.5));
+    const wsum = wts.reduce((a, b) => a + b, 0);
+    const raw = wts.map(x => total * x / wsum);
+    const dem = raw.map(Math.floor);
+    let rem = total - dem.reduce((a, b) => a + b, 0);
+    raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (rem > 0) { dem[i]++; rem--; } });
+    // 3) Sell to own customers
+    let pool = 0;
+    ids.forEach((id, i) => {
+      const pl = players[id];
+      const have = pl.stock.reduce((s, b) => s + b.q, 0);
+      const sold = sellFIFO(pl.stock, Math.min(have, dem[i]));
+      Object.assign(st[id], {customers: dem[i], sold, turned: dem[i] - sold, walkIns: 0, stockBefore: have});
+      pool += dem[i] - sold;
+    });
+    // 4) About half the customers who found an empty shelf try the cheapest shop that still has stock; the rest go home
+    pool = Math.round(pool * WALK_ON_SHARE);
+    ids.slice().sort((a, b) => st[a].price - st[b].price || Math.random() - 0.5).forEach(id => {
+      if (!pool) return;
+      const pl = players[id];
+      const have = pl.stock.reduce((s, b) => s + b.q, 0);
+      const t = sellFIFO(pl.stock, Math.min(have, pool));
+      st[id].walkIns = t; pool -= t;
+    });
+    // 5) Expiry, storage, deliveries, money
+    hist[prod] = {};
+    ids.forEach(id => {
+      const pl = players[id], s = st[id];
+      let thrown = 0, thrownValue = 0;
+      pl.stock = pl.stock.filter(b => {
+        if (b.q <= 0) return false;
+        if (b.exp <= w) { thrown += b.q; thrownValue += b.q * b.uc; return false; }
+        return true;
+      });
+      const left = pl.stock.reduce((a, b) => a + b.q, 0);
+      const storage = r2(left * storageCost(p));
+      if (s.qty && s.speed === "normal") pl.stock.push({q: s.qty, exp: p.life ? w + p.life : NEVER, uc: r2(s.perUnit)});
+      let buybackUnits = 0, buyback = 0;
+      if (w >= maxW) { // game over: Mr Tan buys back what is left
+        pl.stock.forEach(b => { buybackUnits += b.q; buyback += b.q * b.uc * BUYBACK_SHARE; });
+        buyback = r2(buyback); pl.stock = [];
+      }
+      const revenue = r2((s.sold + s.walkIns) * s.price);
+      const profit = r2(revenue + buyback - s.spend - storage);
+      pl.cash = r2(pl.cash + profit);
+      const t = pl.totals || {};
+      pl.totals = {
+        sold: (t.sold||0) + s.sold + s.walkIns, turned: (t.turned||0) + s.turned, thrown: (t.thrown||0) + thrown,
+        thrownValue: r2((t.thrownValue||0) + thrownValue), storage: r2((t.storage||0) + storage),
+        revenue: r2((t.revenue||0) + revenue), spend: r2((t.spend||0) + s.spend),
+        buybackUnits: (t.buybackUnits||0) + buybackUnits, buyback: r2((t.buyback||0) + buyback)
+      };
+      pl.last = {week: w, price: s.price, customers: s.customers, sold: s.sold, walkIns: s.walkIns, turned: s.turned,
+        thrown, thrownValue: r2(thrownValue), storage, revenue, buyback, buybackUnits, spend: s.spend, profit, qty: s.qty, speed: s.speed, marketCustomers: total};
+      if (!pl.stock.length) pl.stock = [];
+      hist[prod][id] = {name: pl.name, bot: !!pl.bot, price: s.price, sold: s.sold + s.walkIns, ranOut: s.turned > 0,
+        customers: s.customers, ownSold: s.sold, walkIns: s.walkIns, turned: s.turned, stockBefore: s.stockBefore, thrown, revenue, storage, profit, cash: pl.cash, cost: s.cost, buybackUnits};
+    });
+  }
+  const ended = w >= maxW;
+  return {
+    "players": players,
+    ["history/w" + w]: hist,
+    "orders": null,
+    "meta/week": ended ? w : w + 1,
+    "meta/phase": ended ? "ended" : "play",
+    ["events/w" + w]: game.meta.event || null,
+    "meta/event": ended ? null : pickEvent()
+  };
+}
+
+function rankings(game){
+  const players = game.players || {};
+  const rows = Object.entries(players).filter(([, pl]) => pl.product).map(([id, pl]) => {
+    const p = P(pl.product), profit = r2(pl.cash - startCash(p));
+    return {id, name: pl.name, bot: !!pl.bot, product: pl.product, cash: pl.cash, profit, ret: profit / startCash(p) * 100, totals: pl.totals || {}};
+  });
+  rows.sort((a, b) => b.ret - a.ret);
+  rows.forEach((r, i) => r.classRank = i + 1);
+  const byProd = {};
+  rows.forEach(r => (byProd[r.product] = byProd[r.product] || []).push(r));
+  for (const k in byProd) byProd[k].sort((a, b) => b.profit - a.profit).forEach((r, i) => r.marketRank = i + 1);
+  return {rows, byProd};
+}
+
+/* ======================= SCREENS ======================= */
+let unsub = null;
+function stopListening(){ if (unsub) { unsub(); unsub = null; } }
+
+function home(){
+  stopListening();
+  tView.market = null; delete app.dataset.mk;
+  sessionStorage.removeItem("stockup-teacher");
+  sessionStorage.removeItem("stockup-player");
+  app.className = "";
+  app.innerHTML = `
+    <div class="card center">
+      <h2 style="font-size:22px">Run your own shop!</h2>
+      <p class="muted">Buy stock, set your price and beat the other shops selling the same product.
+      Buy in bulk to save money – but unsold stock costs storage and can expire.</p>
+    </div>
+    <button class="big" id="goStudent">🙋 I'm a student – join a game</button>
+    <div style="height:12px"></div>
+    <button class="big ghost" id="goTeacher">🧑‍🏫 I'm the teacher – start a game</button>
+    ${useFirebase ? "" : `<div class="notice yellow" style="margin-top:16px">
+      <b>Practice mode.</b> The game only works in browser tabs on this computer. Open one tab as the teacher and others as students to try it.
+      To play on students' phones, add your Firebase settings (instructions at the top of the file).</div>`}`;
+  $("#goStudent").onclick = studentJoin;
+  $("#goTeacher").onclick = teacherSetup;
+}
+
+/* ---------- Teacher ---------- */
+function teacherSetup(){
+  app.className = "";
+  app.innerHTML = `
+    <div class="card">
+      <h2>Start a new game</h2>
+      <label for="weeks">How many weeks (rounds)?</label>
+      <input type="number" id="weeks" value="8" min="3" max="15">
+      <p class="muted">Each week takes about 3 minutes. 8 weeks fits a 40-minute lesson.</p>
+      <button class="big" id="create">Create game</button>
+    </div>
+    <button class="ghost" id="back">← Back</button>`;
+  $("#back").onclick = home;
+  $("#create").onclick = async () => {
+    const weeks = Math.max(3, Math.min(15, parseInt($("#weeks").value) || 8));
+    let code = makeCode();
+    for (let i = 0; i < 5 && await DB.get("games/" + code + "/meta"); i++) code = makeCode();
+    await DB.set("games/" + code, {meta: {week: 0, phase: "lobby", maxWeeks: weeks, created: Date.now()}});
+    sessionStorage.setItem("stockup-teacher", code);
+    teacherRun(code);
+  };
+}
+
+let tView = {tab: "class", confirmEnd: false, busy: false};
+function teacherRun(code){
+  stopListening();
+  app.className = "wide";
+  unsub = DB.on("games/" + code, g => {
+    if (!g || !g.meta) { app.innerHTML = `<div class="card">This game no longer exists.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    teacherRender(code, g);
+  });
+}
+
+function teacherRender(code, g){
+  if (tView.market) return teacherMarket(code, g);
+  const players = g.players || {};
+  const ids = Object.keys(players);
+  const m = g.meta;
+  if (m.phase === "lobby") {
+    const humans = ids.filter(id => !players[id].bot).length;
+    const nProducts = Math.max(1, Math.ceil(ids.length / SHOPS_PER_PRODUCT));
+    app.innerHTML = `
+      <div class="card">
+        <p class="center muted" style="margin:0">Students: open this website, tap <b>Join a game</b> and type the code</p>
+        <div class="code">${code}</div>
+      </div>
+      <div class="card">
+        <h2>Shops joined: ${ids.length}</h2>
+        <div class="names">${ids.map(id => `<span>${players[id].bot ? "🤖 " : ""}${esc(players[id].name)}</span>`).join("") || '<span class="muted">Waiting for students…</span>'}</div>
+        <p class="muted">${ids.length ? `This will make ${nProducts} product${nProducts > 1 ? "s" : ""} with up to ${SHOPS_PER_PRODUCT} shops each. Products are given out at random when you start.` : ""}</p>
+        <div class="row">
+          <button id="start" ${ids.length ? "" : "disabled"}>▶ Start game</button>
+          <button class="ghost" id="bots">+ Add 5 computer shops</button>
+        </div>
+        <p class="muted">Computer shops are handy for a test run or to fill up a small class.</p>
+      </div>
+      <button class="ghost small" id="quit">Leave this game</button>`;
+    $("#bots").onclick = async () => {
+      const n = ids.filter(id => players[id].bot).length, upd = {};
+      for (let i = 1; i <= 5; i++) upd["players/" + makeId()] = {name: "Computer Shop " + (n + i), bot: true, joined: Date.now()};
+      await DB.update("games/" + code, upd);
+    };
+    $("#start").onclick = async () => {
+      const latest = await DB.get("games/" + code);
+      const a = assignProducts(latest.players || {});
+      await DB.update("games/" + code, {"players": a.players, "meta/markets": a.markets, "meta/week": 1, "meta/phase": "play", "meta/event": null});
+    };
+    $("#quit").onclick = home;
+    return;
+  }
+
+  const rk = rankings(g);
+  const orders = g.orders || {};
+  const humanIds = ids.filter(id => !players[id].bot);
+  const done = humanIds.filter(id => orders[id] && orders[id].week === m.week).length;
+  const markets = arr(m.markets);
+  let top;
+  if (m.phase === "play") {
+    const missing = humanIds.length - done;
+    top = `
+      <div class="card">
+        <div class="row">
+          <div class="grow"><h2 style="margin:0">Week ${m.week} of ${m.maxWeeks}</h2>
+          <span class="muted">Game code <b>${code}</b> · ${done} of ${humanIds.length} students have sent their decision</span></div>
+          <button id="endWeek" ${tView.busy ? "disabled" : ""}>${tView.confirmEnd ? "End week anyway" : "End week " + m.week + " ▶"}</button>
+        </div>
+        ${tView.confirmEnd && missing ? `<div class="notice yellow">${missing} student${missing > 1 ? "s haven't" : " hasn't"} sent a decision. They will keep last week's price and order nothing. Press again to continue.</div>` : ""}
+        ${eventBanner(m.event, "Students see:")}
+        ${m.week === m.maxWeeks ? `<div class="notice blue">This is the last week. Ending it will show the final results.</div>` : ""}
+      </div>
+      <div class="card"><h2>Who has sent their decision</h2><div class="grid2">
+        ${markets.map(pid => `<div><b>${P(pid).icon} ${P(pid).name}</b><div class="names" style="margin-top:6px">
+          ${ids.filter(id => players[id].product === pid).map(id => {
+            const pl = players[id], ok = pl.bot || (orders[id] && orders[id].week === m.week);
+            return `<span style="${ok ? "background:#dcf3e6" : ""}">${ok ? "✓" : "…"} ${pl.bot ? "🤖 " : ""}${esc(pl.name)}</span>`;
+          }).join("")}</div></div>`).join("")}
+      </div></div>`;
+  } else {
+    const winners = markets.map(pid => (rk.byProd[pid] || [])[0]).filter(Boolean);
+    top = `
+      <div class="card center">
+        <h2 style="font-size:24px">🏁 Game over!</h2>
+        <p class="muted">Final results after ${m.maxWeeks} weeks</p>
+        ${rk.rows[0] ? `<p style="font-size:20px">🏆 Best shop in class: <b>${esc(rk.rows[0].name)}</b> (${P(rk.rows[0].product).icon} ${P(rk.rows[0].product).name}) – profit ${pct(rk.rows[0].ret)} on starting cash</p>` : ""}
+      </div>
+      <div class="card"><h2>Winner of each product</h2><div class="grid2">
+        ${winners.map(r => `<div class="stat"><span>${P(r.product).icon} ${P(r.product).name}</span><b>${esc(r.name)}</b><span>Profit ${money(r.profit)}</span></div>`).join("")}
+      </div></div>
+      <div class="card"><h2>What happened to the money? (all shops together)</h2>${classLessons(rk.rows)}</div>`;
+  }
+
+  const lastW = m.phase === "ended" ? m.week : m.week - 1;
+  app.innerHTML = top + (lastW >= 1 ? `<button class="big" id="showMarket" style="margin-bottom:14px">🛍️ Show market day – week ${lastW}</button>` : "") + `
+    <div class="card">
+      <div class="tabs">
+        <button data-tab="class" class="${tView.tab === "class" ? "on" : ""}">Class ranking</button>
+        <button data-tab="product" class="${tView.tab === "product" ? "on" : ""}">By product</button>
+        <button data-tab="race" class="${tView.tab === "race" ? "on" : ""}">🏁 Race</button>
+      </div>
+      ${lastW < 1 ? `<p class="muted">Rankings appear after week 1 ends.</p>` : (tView.tab === "class" ? classTable(rk.rows) : tView.tab === "race" ? raceHTML(g, markets, lastW) : productTables(rk.byProd, markets, g, lastW))}
+    </div>
+    <div class="row"><button class="ghost small" id="quit">Leave this game</button>
+    ${m.phase === "ended" ? `<button class="small" id="again">Start a new game</button>` : ""}</div>`;
+  app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tView.tab = b.dataset.tab; teacherRender(code, g); });
+  $("#quit").onclick = home;
+  if ($("#again")) $("#again").onclick = teacherSetup;
+  if (tView.tab === "race" && lastW >= 1) raceWire(code, g, lastW);
+  if ($("#showMarket")) $("#showMarket").onclick = () => { tView.market = {prod: markets[0], wk: lastW}; teacherRender(code, g); };
+  if ($("#endWeek")) $("#endWeek").onclick = async () => {
+    const missing = humanIds.length - done;
+    if (missing && !tView.confirmEnd) { tView.confirmEnd = true; teacherRender(code, g); return; }
+    tView.confirmEnd = false; tView.busy = true; teacherRender(code, g);
+    try {
+      const latest = await DB.get("games/" + code);
+      if (latest.meta.week === m.week && latest.meta.phase === "play") await DB.update("games/" + code, runWeek(latest));
+    } finally { tView.busy = false; }
+  };
+}
+
+function teacherMarket(code, g){
+  const mk = tView.market, key = mk.prod + "-" + mk.wk;
+  if (app.dataset.mk === key) return; // keep the animation running while students submit
+  app.dataset.mk = key;
+  if (tView.stopAnim) tView.stopAnim();
+  const markets = arr(g.meta.markets), p = P(mk.prod);
+  app.className = "wide";
+  app.innerHTML = `
+    <div class="card">
+      <div class="row"><h2 class="grow" style="margin:0;font-size:22px">🛍️ Market day – week ${mk.wk}: ${p.icon} ${p.name}</h2>
+      <button class="ghost" id="backDash">← Back</button></div>
+      <div class="chips">${markets.map(pid => `<button data-mp="${pid}" class="${pid === mk.prod ? "on" : ""}">${P(pid).icon} ${P(pid).name}</button>`).join("")}</div>
+      ${eventBanner((g.events || {})["w" + mk.wk])}
+      <div class="mtotal">👥 <b>${marketData(g, mk.prod, mk.wk, null).reduce((a, x) => a + x.customers, 0)}</b> shoppers came for ${p.name} this week</div>
+      <div id="tmkt" style="margin-top:12px"></div>
+    </div>`;
+  tView.stopAnim = playMarket($("#tmkt"), marketData(g, mk.prod, mk.wk, null), p, {wide: true, maxPeople: 50, picsPerShop: 20, key: "t", soundAll: true});
+  app.querySelectorAll("[data-mp]").forEach(b => b.onclick = () => { tView.market.prod = b.dataset.mp; teacherMarket(code, g); });
+  $("#backDash").onclick = () => { if (tView.stopAnim) tView.stopAnim(); tView.market = null; delete app.dataset.mk; teacherRender(code, g); };
+}
+
+function raceRows(g, markets, wk){
+  const sel = tView.raceProd || "all";
+  const rows = [];
+  const hw = k => (g.history || {})["w" + k] || {};
+  (sel === "all" ? markets : [sel]).forEach(pid => {
+    const p = P(pid), now = hw(wk)[pid] || {}, before = hw(wk - 1)[pid] || {};
+    Object.keys(now).forEach(id => {
+      const ret = c => c == null ? 0 : (c - startCash(p)) / startCash(p) * 100;
+      rows.push({id, name: now[id].name, icon: p.icon, now: ret(now[id].cash), before: wk > 1 ? ret((before[id] || {}).cash) : 0});
+    });
+  });
+  rows.sort((a, b) => b.now - a.now);
+  return sel === "all" ? rows.slice(0, 10) : rows;
+}
+function raceHTML(g, markets, wk){
+  const sel = tView.raceProd || "all";
+  const rows = raceRows(g, markets, wk);
+  return `<div class="chips" style="margin-bottom:10px"><button data-rp="all" class="${sel === "all" ? "on" : ""}">Whole class – top 10</button>
+    ${markets.map(pid => `<button data-rp="${pid}" class="${sel === pid ? "on" : ""}">${P(pid).icon} ${P(pid).name}</button>`).join("")}</div>
+    <div class="race">${rows.map((r, i) => `<div class="lane"><div class="lname">${i + 1}. ${r.icon} ${esc(r.name)}</div>
+      <div class="track"><div class="runner" data-id="${r.id}"><span class="rpct">${pct(r.now)}</span><span class="rman">🏃</span></div><div class="flag">🏁</div></div></div>`).join("")}</div>
+    <p class="muted">Runners move by profit compared to starting cash, after week ${wk}.</p>`;
+}
+function raceWire(code, g, wk){
+  const markets = arr(g.meta.markets);
+  app.querySelectorAll("[data-rp]").forEach(b => b.onclick = () => { tView.raceProd = b.dataset.rp; tView.raceKey = null; teacherRender(code, g); });
+  const rows = raceRows(g, markets, wk);
+  const all = rows.flatMap(r => [r.now, r.before]);
+  const lo = Math.min(0, ...all), hi = Math.max(lo + 1, ...all);
+  const pos = v => 2 + 76 * (v - lo) / (hi - lo);
+  const key = (tView.raceProd || "all") + "-" + wk;
+  const animate = tView.raceKey !== key;
+  tView.raceKey = key;
+  rows.forEach(r => {
+    const el = app.querySelector(`.runner[data-id="${r.id}"]`); if (!el) return;
+    if (!animate) { el.style.transition = "none"; el.style.left = pos(r.now) + "%"; return; }
+    el.style.transition = "none"; el.style.left = pos(r.before) + "%";
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ""; el.style.left = pos(r.now) + "%"; el.classList.add("running"); setTimeout(() => el.classList.remove("running"), 1800); }));
+  });
+}
+
+function classTable(rows){
+  return `<table><tr><th>#</th><th>Shop</th><th>Product</th><th class="num">Profit</th><th class="num">Profit vs start cash</th></tr>
+    ${rows.map(r => `<tr><td>${r.classRank}</td><td>${r.bot ? "🤖 " : ""}${esc(r.name)}</td><td>${P(r.product).icon} ${P(r.product).name}</td>
+      <td class="num ${r.profit >= 0 ? "good" : "bad"}">${money(r.profit)}</td><td class="num"><b>${pct(r.ret)}</b></td></tr>`).join("")}</table>
+    <p class="muted">Products have different prices, so the class ranking uses profit compared to starting cash.</p>`;
+}
+function productTables(byProd, markets, g, lastW){
+  const h = (g.history || {})["w" + lastW] || {};
+  return `<div class="grid2">${markets.map(pid => {
+    const p = P(pid);
+    return `<div><h3>${p.icon} ${p.name} <span class="muted">(${lifeText(p)})</span></h3>
+    <table><tr><th>Shop</th><th class="num">Price wk ${lastW}</th><th class="num">Profit</th></tr>
+    ${(byProd[pid] || []).map(r => { const x = (h[pid] || {})[r.id] || {};
+      return `<tr><td>${r.marketRank}. ${esc(r.name)}${x.ranOut ? ' <span class="pill red">ran out</span>' : ""}</td><td class="num">${x.price != null ? money(x.price) : "–"}</td><td class="num ${r.profit >= 0 ? "good" : "bad"}">${money(r.profit)}</td></tr>`; }).join("")}
+    </table></div>`; }).join("")}</div>`;
+}
+function classLessons(rows){
+  const s = k => rows.reduce((a, r) => a + (r.totals[k] || 0), 0);
+  return `<div class="stats">
+    <div class="stat"><b>${s("sold").toLocaleString()}</b><span>units sold</span></div>
+    <div class="stat"><b class="bad">${s("turned").toLocaleString()}</b><span>customers turned away (empty shelves)</span></div>
+    <div class="stat"><b class="bad">${s("thrown").toLocaleString()}</b><span>units thrown away (expired) – worth ${money(s("thrownValue"))}</span></div>
+    <div class="stat"><b class="warn">${money(s("storage"))}</b><span>paid for storage</span></div>
+  </div>`;
+}
+
+/* ---------- Student ---------- */
+function studentJoin(){
+  app.className = "";
+  app.innerHTML = `
+    <div class="card">
+      <h2>Join a game</h2>
+      <label for="code">Game code (from your teacher)</label>
+      <input type="text" id="code" maxlength="4" autocomplete="off" style="text-transform:uppercase;font-size:24px;letter-spacing:6px;text-align:center">
+      <label for="name">Your shop name</label>
+      <input type="text" id="name" maxlength="20" placeholder="e.g. Amir's Mart">
+      <div id="err" class="notice red hidden"></div>
+      <div style="height:10px"></div>
+      <button class="big" id="join">Join</button>
+    </div>
+    <button class="ghost" id="back">← Back</button>`;
+  $("#back").onclick = home;
+  $("#join").onclick = async () => {
+    const code = $("#code").value.trim().toUpperCase(), name = $("#name").value.trim();
+    const err = msg => { $("#err").textContent = msg; $("#err").classList.remove("hidden"); };
+    if (code.length !== 4) return err("Please type the 4-letter game code.");
+    if (!name) return err("Please give your shop a name.");
+    $("#join").disabled = true;
+    const meta = await DB.get("games/" + code + "/meta");
+    $("#join").disabled = false;
+    if (!meta) return err("We couldn't find that game. Check the code with your teacher.");
+    if (meta.phase !== "lobby") return err("This game has already started. Ask your teacher to start a new one.");
+    const id = makeId();
+    await DB.set("games/" + code + "/players/" + id, {name, joined: Date.now()});
+    sessionStorage.setItem("stockup-player", JSON.stringify({code, id}));
+    studentRun(code, id);
+  };
+}
+
+let S = null; // student's local form state
+function studentRun(code, id){
+  stopListening();
+  app.className = "";
+  S = {code, id, key: "", qty: 0, speed: "normal", price: null, seen: {}};
+  unsub = DB.on("games/" + code, g => {
+    if (!g || !g.meta) { app.innerHTML = `<div class="card">This game has ended.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    const me = (g.players || {})[id];
+    if (!me) { app.innerHTML = `<div class="card">You're no longer in this game.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    const key = g.meta.phase + "-" + g.meta.week;
+    S.game = g;
+    if (key !== S.key) { S.key = key; studentRender(); }
+    else studentRefreshStatus();
+  });
+}
+
+function studentRender(){
+  const g = S.game, m = g.meta, me = g.players[S.id];
+  if (m.phase === "lobby") {
+    app.innerHTML = `<div class="card center"><h2>Hi ${esc(me.name)}! 👋</h2>
+      <p>You're in. Waiting for your teacher to start the game…</p>
+      <p class="muted">You'll be given a product to sell. Up to ${SHOPS_PER_PRODUCT} shops will sell the same product as you.</p></div>
+      ${howToPlay(true)}`;
+    return;
+  }
+  const p = P(me.product);
+  const lastPlayed = m.phase === "ended" ? m.week : m.week - 1;
+  if (lastPlayed >= 1 && !S.seen["w" + lastPlayed] && ((g.history || {})["w" + lastPlayed] || {})[me.product]) return studentMarketDay(lastPlayed);
+  if (m.phase === "ended") return studentEnd(g, me, p);
+
+  const w = m.week, last = me.last;
+  const order = (g.orders || {})[S.id];
+  const mine = order && order.week === w ? order : null;
+  S.qty = mine ? mine.qty : 0;
+  S.speed = mine ? mine.speed : (w >= m.maxWeeks ? "express" : "normal");
+  S.price = mine ? mine.price : me.price;
+  dirty = false;
+  const rivals = w > 1 ? ((g.history || {})["w" + (w - 1)] || {})[me.product] || {} : null;
+
+  app.innerHTML = `
+    <div class="topbar">
+      <div><b>${p.icon} ${p.name}</b><span>${lifeText(p)}</span></div>
+      <div><span>Week</span><b>${w}/${m.maxWeeks}</b></div>
+      <div><span>Cash</span><b id="cashNow">${money(me.cash)}</b></div>
+      <div><span>Profit</span><b class="${me.cash - startCash(p) >= 0 ? "good" : "bad"}">${money(me.cash - startCash(p))}</b></div>
+    </div>
+    ${eventBanner(m.event, "This week:")}
+    ${w === m.maxWeeks ? `<div class="notice yellow"><b>Last week!</b> Normal delivery would arrive after the game ends. Mr Tan buys back any leftover stock at only half what you paid.</div>` : ""}
+
+    ${last ? `<div class="card lastweek">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Last week</h2>
+      <button class="ghost small" id="replay">▶ Watch market day again</button></div>
+      <div class="mini">
+        <div><b class="good">${last.sold + last.walkIns}</b><span>sold</span></div>
+        <div><b class="${last.turned ? "bad" : ""}">${last.turned}</b><span>turned away</span></div>
+        <div><b class="${last.thrown ? "bad" : ""}">${last.thrown}</b><span>thrown away</span></div>
+        <div><b class="${last.profit >= 0 ? "good" : "bad"}">${money(last.profit)}</b><span>profit</span></div>
+      </div>
+      ${last.marketCustomers ? `<div class="share"><div class="shareBar"><i style="width:${Math.min(100, last.customers / last.marketCustomers * 100)}%"></i></div>
+        <span>${last.customers} of ${last.marketCustomers} shoppers chose your shop (${Math.round(last.customers / last.marketCustomers * 100)}%)</span></div>` : ""}
+      ${last.turned ? `<div class="notice red">😟 Your shelf ran empty – ${last.turned} customers went to other shops.</div>` : ""}
+      ${last.walkIns ? `<div class="notice green">🎉 ${last.walkIns} customers came to you because another shop ran out!</div>` : ""}
+      ${last.thrown ? `<div class="notice red">🗑️ ${last.thrown} units expired – ${money(last.thrownValue)} in the bin.</div>` : ""}
+      <p class="muted" style="margin:8px 0 0">Storage paid: ${money(last.storage)}</p>
+    </div>` : ""}
+
+    <div class="card">
+      <h2>🏪 Your shop</h2>
+      ${shopHTML(me, p, w)}
+    </div>
+
+    <div class="card merchant">
+      <div class="stall"></div>
+      <div class="mHead">
+        <div class="mFace">🧑‍💼</div>
+        <div class="bubble" id="mSay"></div>
+      </div>
+      <div class="mName">Mr Tan's Wholesale · ${p.icon} ${p.name}</div>
+      <div class="choice" style="margin-top:12px">
+        <button data-speed="normal" ${w >= m.maxWeeks ? "disabled" : ""}><span class="big-emoji">🚚</span><b>Normal delivery</b>Arrives next week</button>
+        <button data-speed="express"><span class="big-emoji">🏍️</span><b>Express delivery</b>Arrives today · +${Math.round(EXPRESS_EXTRA * 100)}%</button>
+      </div>
+      <label for="qty">How many units do you want to buy?</label>
+      <div class="stepper">
+        <button class="ghost" id="qMinus">−10</button>
+        <input type="number" id="qty" min="0" step="10" inputmode="numeric">
+        <button class="ghost" id="qPlus">+10</button>
+      </div>
+      <div class="chips">${[0, 50, 100, 150, 200, 300].map(n => `<button data-q="${n}">${n === 0 ? "Nothing" : n}</button>`).join("")}</div>
+      <div class="crateArea"><div class="discount hidden" id="disc"></div><div class="crates" id="crates"></div></div>
+      <div id="bill"></div>
+      <details style="margin-top:10px"><summary>Price list – buy more, pay less</summary>
+        <table style="margin-top:6px"><tr><th>Units in one order</th><th class="num">Normal</th><th class="num">Express</th></tr>
+        ${TIERS.map(t => `<tr data-tier="${t.min}"><td>${t.label}</td><td class="num">${money(r2(p.c * t.f))}</td><td class="num">${money(r2(p.c * t.f * (1 + EXPRESS_EXTRA)))}</td></tr>`).join("")}
+        </table>
+        <p class="muted">Plus a delivery fee of ${money(deliveryFee(p))} per order, whatever the size.
+        Storage costs ${money(storageCost(p))} per unsold unit per week.</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>🏷️ Set your selling price</h2>
+      <div class="priceRow"><div class="hangTag" id="priceShow"></div></div>
+      <input type="range" id="price" min="${priceFloor(me.stock, p)}" max="${maxPrice(p)}" step="${priceStep(p)}">
+      <div class="floorNote" id="floorNote"></div>
+      <div class="row muted" style="justify-content:space-between"><span>⬅ Cheaper = more customers</span><span>More profit each ➡</span></div>
+      <div id="priceHint" class="notice blue"></div>
+      ${rivals ? `<h3>Other shops' prices last week</h3>
+      <div class="rivalTags">${Object.entries(rivals).sort((a, b) => a[1].price - b[1].price).map(([rid, r]) =>
+        `<div class="rtag ${rid === S.id ? "me" : ""}"><b>${money(r.price)}</b><span>${esc(r.name)}${rid === S.id ? " (you)" : ""}</span>${r.ranOut ? '<i>ran out</i>' : ""}</div>`).join("")}</div>` : ""}
+    </div>
+
+    <div class="sticky">
+      <button class="big" id="submit">Send my decision</button>
+      <div id="sentNote" class="notice green hidden"></div>
+    </div>
+    ${howToPlay(false)}`;
+
+  if ($("#replay")) $("#replay").onclick = () => studentMarketDay(w - 1);
+  app.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => { S.speed = b.dataset.speed; updateForm(); markDirty(); });
+  app.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { S.qty = +b.dataset.q; $("#qty").value = S.qty; updateForm(); markDirty(); });
+  $("#qMinus").onclick = () => { S.qty = Math.max(0, (S.qty || 0) - 10); $("#qty").value = S.qty; updateForm(); markDirty(); };
+  $("#qPlus").onclick = () => { S.qty = (S.qty || 0) + 10; $("#qty").value = S.qty; updateForm(); markDirty(); };
+  $("#qty").value = S.qty;
+  $("#qty").oninput = () => { S.qty = Math.max(0, Math.floor(+$("#qty").value || 0)); updateForm(); markDirty(); };
+  $("#price").value = S.price;
+  $("#price").oninput = () => { S.price = r2(+$("#price").value); updateForm(); markDirty(); };
+  $("#submit").onclick = sendDecision;
+  updateForm();
+  studentRefreshStatus();
+}
+
+// Shelf with one picture per N units. Red pictures expire this week.
+function shopHTML(me, p, w){
+  const stock = arr(me.stock).slice().sort((a, b) => a.exp - b.exp);
+  const total = stock.reduce((s, b) => s + b.q, 0);
+  const per = total > 600 ? Math.ceil(total / 60 / 10) * 10 : 10;
+  const pics = [];
+  let idx = 0, bi = 0, used = 0;
+  for (let k = 0; k * per < total; k++) {
+    const unit = k * per;
+    while (bi < stock.length && used + stock[bi].q <= unit) { used += stock[bi].q; bi++; }
+    const b = stock[Math.min(bi, stock.length - 1)];
+    pics.push(`<span class="${b && b.exp === w ? "exp" : ""}">${p.icon}</span>`);
+  }
+  const hasExp = stock.some(b => b.exp === w && b.q > 0);
+  return `<div class="shop">
+    <div class="awning"></div>
+    <div class="shopSign">${esc(me.name)}</div>
+    <div class="shopTag" id="shopTag">${money(S.price)}</div>
+    <div class="shelfCount">${total}<small> units on shelf</small></div>
+    <div class="shelf">${pics.join("") || '<div class="emptyShelf">Empty shelf! 😱<br><small>Buy with Express to sell this week</small></div>'}</div>
+  </div>
+  <p class="muted center" style="margin:6px 0 0">Each ${p.icon} = ${per} units${hasExp ? ' · <b class="bad">red ones expire at the end of this week</b>' : ""}.
+  </p>
+  <div class="forecast" id="forecast"></div>`;
+}
+
+function updateForm(){
+  const g = S.game, me = g.players[S.id], p = P(me.product);
+  app.querySelectorAll("[data-speed]").forEach(b => b.classList.toggle("on", b.dataset.speed === S.speed));
+  const q = quote(p, S.qty, S.speed);
+  app.querySelectorAll("[data-tier]").forEach(tr => tr.style.background = q.tier && +tr.dataset.tier === q.tier.min ? "#e3ecff" : "");
+  const tooMuch = q.total > me.cash + 0.001;
+  // merchant talk
+  let say;
+  const next = TIERS.find(t => t.min > q.qty);
+  if (tooMuch) say = "Hmm, you don't have enough cash for that! 😅";
+  else if (!q.qty) say = "Hello boss! What would you like today? Buy more and I'll give you a discount!";
+  else if (next) say = `Add <b>${next.min - q.qty} more</b> and I'll give you <b>${Math.round((1 - next.f) * 100)}% off</b>!`;
+  else say = "Wah, big order! Best price – <b>30% off</b>! 🤝";
+  if (S.speed === "express" && q.qty && !tooMuch) say += "<br>Express? I'll send it right now 🏍️";
+  $("#mSay").innerHTML = say;
+  const off = q.tier ? Math.round((1 - q.tier.f) * 100) : 0;
+  $("#disc").textContent = off ? off + "% OFF!" : "";
+  $("#disc").classList.toggle("hidden", !off);
+  const n = Math.ceil(q.qty / 10);
+  $("#crates").innerHTML = n ? Array.from({length: Math.min(n, 60)}, () => `<span>📦</span>`).join("") + (n > 60 ? `<em>+${n - 60}</em>` : "") +
+    `<div class="crateNote">Each 📦 = 10 units</div>` : `<div class="crateNote">Choose how many to buy</div>`;
+  $("#bill").innerHTML = q.qty ? `<div class="bill receipt">
+      <div class="rcpt">🧾 RECEIPT</div>
+      <div><span>${q.qty} units × ${money(q.unit)}${S.speed === "express" ? " (express)" : ""}</span><span>${money(q.goods)}</span></div>
+      <div><span>Delivery fee</span><span>${money(q.fee)}</span></div>
+      <div class="total"><span>Total to pay</span><span>${money(q.total)}</span></div>
+      <div><span>Real cost per unit</span><b>${money(q.perUnit)}</b></div>
+      <div><span>Cash left after buying</span><span class="${tooMuch ? "bad" : ""}">${money(me.cash - q.total)}</span></div>
+    </div>
+    ${p.life && q.qty > CUSTOMERS_PER_SHOP * p.life * 1.2 ? `<div class="notice yellow">Careful: ${p.name} ${lifeText(p)}. You may not sell ${q.qty} units before they expire.</div>` : ""}
+    <p class="muted">${S.speed === "express" ? "🏍️ Arrives today – you can sell it this week." : "🚚 Arrives at the start of next week."}</p>` : "";
+  const floor = priceFloor(me.stock, p, S.speed === "express" ? q.qty : 0, q.perUnit);
+  const slider = $("#price");
+  slider.min = floor;
+  if (S.price < floor) { S.price = floor; }
+  slider.value = S.price;
+  const cost = avgCost(me.stock, p, S.speed === "express" ? q.qty : 0, q.perUnit);
+  $("#floorNote").innerHTML = `Lowest price allowed: <b>${money(floor)}</b> – ${Math.round(BELOW_COST_LIMIT * 100)}% below what your stock cost you (${money(cost)} each)`;
+  $("#priceShow").textContent = money(S.price);
+  if ($("#shopTag")) $("#shopTag").textContent = money(S.price);
+  const ref = refPrice(p), base = cost;
+  const diff = (S.price - ref) / ref;
+  const feel = Math.abs(diff) < 0.03 ? "the usual price" : (diff < 0 ? Math.round(-diff * 100) + "% cheaper than usual – more customers 👥👥" : Math.round(diff * 100) + "% dearer than usual – fewer customers 👤");
+  $("#priceHint").innerHTML = `Usual price is ${money(ref)}. You're at ${feel}.<br>Profit on each unit sold (vs what your stock cost) ≈ <b class="${S.price - base >= 0 ? "good" : "bad"}">${money(S.price - base)}</b>`;
+  $("#submit").disabled = tooMuch;
+  // Market size estimate (not tied to the student's own price – that depends on the other shops)
+  const est = marketEstimate(g, me);
+  const onShelf = arr(me.stock).reduce((a, b) => a + b.q, 0);
+  const today = S.speed === "express" ? q.qty : 0;
+  const fc = $("#forecast");
+  if (fc) {
+    const ev = eventById(g.meta.event);
+    fc.className = "forecast ok";
+    fc.innerHTML = `<div class="fcRow"><span>👥 Shoppers expected for ${p.name} this week (all ${est.n} shops)</span><b>about ${est.total}</b></div>
+      <div class="fcRow"><span>📦 Units you can sell this week</span><b>${onShelf + today}${today ? ` <small>(${onShelf} + ${today} express)</small>` : ""}</b></div>
+      <div class="fcMsg">How many come to <b>you</b> depends on your price compared with the other shops.${ev ? ` ${ev.icon} ${ev.title.replace("!", "")} is included.` : ""}</div>
+      <div class="fcNote">Estimate only – the real number can be about 15% higher or lower, and cheaper prices bring more shoppers to the whole market.</div>`;
+  }
+}
+
+/* ---------- Market day animation ---------- */
+function marketData(g, prod, wk, meId){
+  const h = ((g.history || {})["w" + wk] || {})[prod] || {};
+  return Object.entries(h).map(([id, r]) => ({id, me: id === meId, ...r,
+    customers: r.customers ?? r.sold, ownSold: r.ownSold ?? r.sold, walkIns: r.walkIns || 0, turned: r.turned || 0,
+    stockBefore: r.stockBefore ?? r.sold, badges: (weekBadges(h, P(prod))[id] || [])})).sort((a, b) => a.price - b.price);
+}
+const BADGES = {
+  top: {icon: "🏆", name: "Top seller"},
+  price: {icon: "🏷️", name: "Best price (with profit)"},
+  stocked: {icon: "🛡️", name: "Never ran out"},
+  waste: {icon: "♻️", name: "Zero waste"}
+};
+function weekBadges(h, p){
+  const ids = Object.keys(h), out = {};
+  if (!ids.length) return out;
+  const maxSold = Math.max(...ids.map(id => h[id].sold || 0));
+  // Best price goes to the cheapest shop that still sold above its own cost
+  const fair = ids.filter(id => h[id].cost == null || h[id].price >= h[id].cost);
+  const minPrice = fair.length ? Math.min(...fair.map(id => h[id].price)) : null;
+  ids.forEach(id => {
+    const r = h[id], b = [];
+    if (maxSold > 0 && r.sold === maxSold) b.push("top");
+    if (minPrice != null && fair.includes(id) && r.price === minPrice) b.push("price");
+    if ((r.customers || 0) > 0 && !r.turned) b.push("stocked");
+    if (p.life && (r.stockBefore || 0) > 0 && !r.thrown) b.push("waste");
+    out[id] = b;
+  });
+  return out;
+}
+function badgeTally(g, prod, id){
+  const t = {};
+  Object.values(g.history || {}).forEach(wh => { const b = (weekBadges(wh[prod] || {}, P(prod))[id] || []); b.forEach(k => t[k] = (t[k] || 0) + 1); });
+  return t;
+}
+function eventBanner(evId, when){
+  const ev = eventById(evId); if (!ev) return "";
+  return `<div class="event"><div class="evIcon">${ev.icon}</div><div><b>${ev.title}</b><span>${when ? when + " " + ev.text.charAt(0).toLowerCase() + ev.text.slice(1) : ev.text}</span></div></div>`;
+}
+
+function studentMarketDay(wk){
+  const g = S.game, me = g.players[S.id], p = P(me.product);
+  const ended = g.meta.phase === "ended";
+  app.innerHTML = `
+    <div class="card">
+      <h2>🛍️ Market day – week ${wk}</h2>
+      <p class="muted" style="margin-top:-4px">Customers are out shopping for ${p.icon} ${p.name}. Cheaper shops pull in more customers!</p>
+      ${eventBanner((g.events || {})["w" + wk])}
+      <div class="mtotal">👥 <b>${marketData(g, me.product, wk, S.id).reduce((a, x) => a + x.customers, 0)}</b> shoppers came for ${p.name} this week</div>
+      <div id="mkt"></div>
+    </div>
+    <button class="big" id="cont">${ended ? "See final results 🏁" : "Plan week " + (wk + 1) + " ▶"}</button>`;
+  const stopAnim = playMarket($("#mkt"), marketData(g, me.product, wk, S.id), p, {soundId: S.id});
+  $("#cont").onclick = () => { stopAnim(); S.seen["w" + wk] = true; studentRender(); window.scrollTo(0, 0); };
+}
+
+const PEOPLE = ["🧑", "👩", "👨", "👵", "👴", "👧", "👦", "🧔", "👱‍♀️", "🧕"];
+// Plays the customers-walking animation. Returns a function that stops it.
+function playMarket(box, stores, p, opts = {}){
+  const timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const total = stores.reduce((s, x) => s + x.customers, 0);
+  // One person and one picture stand for the same number, so customers and goods can be compared by eye.
+  const scale = Math.max(10, Math.ceil(total / (opts.maxPeople || 36) / 10) * 10);
+  const maxStock = Math.max(1, ...stores.map(s => s.stockBefore));
+  const per = Math.max(scale, Math.ceil(maxStock / (opts.picsPerShop || 16) / 10) * 10);
+  box.innerHTML = `
+    <div class="market ${opts.wide ? "wide" : ""}">
+      <div class="mstores">${stores.map(s => `
+        <div class="mstore ${s.me ? "me" : ""}" data-id="${s.id}">
+          <div class="awning small"></div>
+          <div class="mname">${esc(s.name)}${s.me ? " ⭐" : ""}</div>
+          <div class="mtag">${money(s.price)}</div>
+          <div class="mshelf"></div>
+          <div class="msold"><b>0</b> sold</div>
+          <div class="soldout hidden">SOLD OUT</div>
+          <div class="after"></div>
+        </div>`).join("")}</div>
+      <div class="street"><span>🚶 Customers arriving…</span></div>
+      <div class="people"></div>
+    </div>
+    <div class="mlegend muted">${per === scale ? `Each person = ${scale} customers · each ${p.icon} = ${per} units (same number)` : `Each person = ${scale} customers · each ${p.icon} = ${per} units`}</div>
+    <div class="blegend muted hidden">Badges: ${Object.values(BADGES).filter(b => p.life || b.icon !== "♻️").map(b => b.icon + " " + b.name).join(" · ")}</div>
+    <button class="ghost small" id="skip_${opts.key || "m"}">Skip ⏭</button>`;
+  const mk = box.querySelector(".market"), layer = box.querySelector(".people");
+  const st = {};
+  stores.forEach(s => {
+    const el = box.querySelector(`.mstore[data-id="${s.id}"]`);
+    st[s.id] = {s, el, left: s.stockBefore, sold: 0, shelf: el.querySelector(".mshelf"), count: el.querySelector(".msold b")};
+  });
+  const drawShelf = o => {
+    const n = Math.ceil(o.left / per);
+    o.shelf.innerHTML = n ? Array.from({length: n}, () => `<span>${p.icon}</span>`).join("") : `<em>empty</em>`;
+    if (!o.left && !o.binned && (o.s.stockBefore || o.s.customers)) o.el.querySelector(".soldout").classList.remove("hidden");
+  };
+  Object.values(st).forEach(drawShelf);
+  const door = id => {
+    const r = st[id].el.getBoundingClientRect(), b = mk.getBoundingClientRect();
+    return {x: r.left - b.left + r.width / 2 - 11 + (Math.random() * 30 - 15), y: r.bottom - b.top - 26};
+  };
+  const sell = (id, units) => {
+    const o = st[id]; units = Math.min(units, o.left); if (units <= 0) return;
+    o.left -= units; o.sold += units; o.count.textContent = o.sold; drawShelf(o);
+    o.el.classList.remove("ding"); void o.el.offsetWidth; o.el.classList.add("ding");
+    const coin = document.createElement("div"); coin.className = "coin"; coin.textContent = "+" + money(units * o.s.price);
+    o.el.appendChild(coin); later(() => coin.remove(), 900);
+    if (opts.soundAll || o.s.id === opts.soundId) Sound.play("coin");
+  };
+  const person = () => {
+    const d = document.createElement("div"); d.className = "person";
+    d.textContent = PEOPLE[Math.floor(Math.random() * PEOPLE.length)];
+    const b = mk.getBoundingClientRect();
+    d.style.transform = `translate(${Math.random() * (b.width - 24)}px, ${b.height - 30}px)`;
+    layer.appendChild(d); return d;
+  };
+  const moveTo = (d, pt, ms) => { d.style.transitionDuration = ms + "ms"; requestAnimationFrame(() => requestAnimationFrame(() => d.style.transform = `translate(${pt.x}px, ${pt.y}px)`)); };
+
+  // Build the trips
+  const served = [], unhappy = [];
+  stores.forEach(s => {
+    const icons = Math.round(s.customers / scale);
+    const ok = Math.min(icons, Math.max(s.ownSold ? 1 : 0, Math.round(s.ownSold / scale)));
+    const each = ok ? s.ownSold / ok : 0;
+    let given = 0;
+    for (let i = 0; i < ok; i++) { const amt = Math.round(each * (i + 1)) - given; given += amt; served.push({id: s.id, amt}); }
+    for (let i = ok; i < icons; i++) unhappy.push({from: s.id});
+  });
+  served.sort(() => Math.random() - 0.5);
+  const walkTargets = [];
+  stores.forEach(s => {
+    const n = s.walkIns ? Math.max(1, Math.round(s.walkIns / scale)) : 0;
+    let given = 0;
+    for (let i = 0; i < n; i++) { const amt = Math.round(s.walkIns / n * (i + 1)) - given; given += amt; walkTargets.push({id: s.id, amt}); }
+  });
+  const phase1 = 4200, gap = served.length ? phase1 / served.length : 0;
+  served.forEach((t, i) => later(() => {
+    const d = person(); moveTo(d, door(t.id), 1300);
+    later(() => { d.classList.add("in"); sell(t.id, t.amt); later(() => d.remove(), 300); }, 1350);
+  }, i * gap));
+  // Customers who found an empty shelf
+  const start2 = phase1 + 1600;
+  unhappy.forEach((u, i) => later(() => {
+    const d = person(); moveTo(d, door(u.from), 1100);
+    later(() => {
+      d.textContent = "😟";
+      if (opts.soundAll || u.from === opts.soundId) Sound.play("sad");
+      const t = walkTargets[i];
+      if (t) { later(() => { moveTo(d, door(t.id), 1100); later(() => { d.textContent = "🙂"; d.classList.add("in"); sell(t.id, t.amt); later(() => d.remove(), 300); }, 1150); }, 350); }
+      else { const b = mk.getBoundingClientRect(); later(() => { moveTo(d, {x: Math.random() < .5 ? -40 : b.width + 10, y: b.height - 40}, 1200); later(() => d.remove(), 1300); }, 350); }
+    }, 1150);
+  }, i * 140));
+  const endAt = start2 + unhappy.length * 140 + 2800;
+  let closed = false;
+  const finish = (instant) => {
+    if (closed) return; closed = true;
+    timers.forEach(clearTimeout); timers.length = 0; layer.innerHTML = "";
+    Object.values(st).forEach(o => { o.sold = o.s.sold; o.left = Math.max(0, o.s.stockBefore - o.s.sold); o.count.textContent = o.sold; drawShelf(o); });
+    const label = box.querySelector(".street span");
+    label.textContent = "🌙 Closing time…";
+    const step = instant === true ? 0 : 900;
+    const later = (fn, ms) => ms ? timers.push(setTimeout(fn, ms)) : fn();
+    const add = (o, html, cls, snd) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; o.el.querySelector(".after").appendChild(d); if (snd && (opts.soundAll || o.s.id === opts.soundId)) Sound.play(snd); };
+    const all = Object.values(st);
+    // 1) sales
+    all.forEach(o => add(o, money(o.s.sold * o.s.price) + " sales", "mrev"));
+    // 2) storage rent
+    later(() => all.forEach(o => o.s.storage > 0 && add(o, "🧾 Storage −" + money(o.s.storage), "mrent", "rent")), step);
+    later(() => all.forEach(o => o.s.buybackUnits > 0 && add(o, "↩️ " + o.s.buybackUnits + " sold back to Mr Tan", "mrent")), step * 2.5);
+    // 3) expired goods into the bin
+    later(() => all.forEach(o => {
+      if (!o.s.thrown) return;
+      o.binned = true; o.left = Math.max(0, o.left - o.s.thrown); drawShelf(o);
+      const fall = Array.from({length: Math.min(4, Math.ceil(o.s.thrown / per))}, (_, i) => `<i style="animation-delay:${i * .12}s">${p.icon}</i>`).join("");
+      add(o, `<span class="falling">${fall}</span>🗑️ ${o.s.thrown} expired`, "mbin", "bin");
+    }), step * 2);
+    // 4) badges
+    later(() => {
+      all.forEach(o => (o.s.badges || []).length && add(o, o.s.badges.map(k => `<span title="${BADGES[k].name}">${BADGES[k].icon}</span>`).join(""), "mbadges"));
+      label.textContent = "🏁 Market closed – shops ranked by price, cheapest first";
+      if (all.some(o => (o.s.badges || []).length && (opts.soundAll || o.s.id === opts.soundId))) Sound.play("fanfare");
+      box.querySelector(".blegend").classList.remove("hidden");
+    }, step * 3);
+  };
+  later(finish, endAt);
+  const skip = box.querySelector("button[id^=skip_]");
+  skip.onclick = () => finish(true);
+  return () => { timers.forEach(clearTimeout); };
+}
+
+let dirty = false;
+function markDirty(){ dirty = true; studentRefreshStatus(); }
+async function sendDecision(){
+  const g = S.game, me = g.players[S.id], p = P(me.product);
+  const q = quote(p, S.qty, S.speed);
+  if (q.total > me.cash + 0.001) return;
+  $("#submit").disabled = true;
+  await DB.set("games/" + S.code + "/orders/" + S.id, {week: g.meta.week, qty: q.qty, speed: S.speed, price: S.price, at: Date.now()});
+  dirty = false;
+  $("#submit").disabled = false;
+}
+function studentRefreshStatus(){
+  const g = S.game; if (!g || g.meta.phase !== "play" || !$("#submit")) return;
+  const me = g.players[S.id];
+  if ($("#cashNow")) $("#cashNow").textContent = money(me.cash);
+  const o = (g.orders || {})[S.id];
+  const sent = o && o.week === g.meta.week;
+  const note = $("#sentNote");
+  if (sent && !dirty) {
+    note.className = "notice green";
+    note.innerHTML = "✓ Sent! You can still change it until your teacher ends the week.";
+    $("#submit").textContent = "Update my decision";
+  } else if (sent && dirty) {
+    note.className = "notice yellow";
+    note.innerHTML = "You've made changes. Press <b>Update my decision</b> to send them.";
+    $("#submit").textContent = "Update my decision";
+  } else {
+    note.className = "notice green hidden";
+    $("#submit").textContent = "Send my decision";
+  }
+}
+
+function studentEnd(g, me, p){
+  const rk = rankings(g);
+  const r = rk.rows.find(x => x.id === S.id);
+  const t = me.totals || {};
+  const left = arr(me.stock).reduce((s, b) => s + b.q, 0);
+  const market = rk.byProd[me.product] || [];
+  app.innerHTML = `
+    <div class="card center">
+      <h2 style="font-size:24px">🏁 Game over!</h2>
+      <div style="font-size:48px">${r ? (["🏆","🥈","🥉"][r.marketRank - 1] || "🛒") : "🛒"}</div>
+      <p style="font-size:20px;margin:4px 0">You came <b>#${r ? r.marketRank : "?"}</b> of ${market.length} shops selling ${p.name}</p>
+      <p class="muted">Class ranking: #${r ? r.classRank : "?"} of ${rk.rows.length}</p>
+      <div class="stats">
+        <div class="stat"><span>Total profit</span><b class="${r && r.profit >= 0 ? "good" : "bad"}">${money(r ? r.profit : 0)}</b></div>
+        <div class="stat"><span>Profit vs starting cash</span><b>${r ? pct(r.ret) : "–"}</b></div>
+      </div>
+    </div>
+    ${(() => { const t = badgeTally(g, me.product, S.id), keys = Object.keys(BADGES).filter(k => t[k]);
+      return `<div class="card"><h2>🎖️ Your badges</h2>${keys.length ? `<div class="badgeList">${keys.map(k => `<div><span>${BADGES[k].icon}</span><b>${BADGES[k].name}</b><i>× ${t[k]} week${t[k] > 1 ? "s" : ""}</i></div>`).join("")}</div>` : `<p class="muted">No badges this time – try again!</p>`}</div>`; })()}
+    <div class="card"><h2>Where did your money go?</h2>
+      <div class="stats">
+        <div class="stat"><span>Units sold</span><b class="good">${t.sold || 0}</b></div>
+        <div class="stat"><span>Sales money</span><b>${money(t.revenue || 0)}</b></div>
+        <div class="stat"><span>Spent on stock + delivery</span><b>${money(t.spend || 0)}</b></div>
+        <div class="stat"><span>Spent on storage</span><b>${money(t.storage || 0)}</b></div>
+        <div class="stat"><span>Customers turned away</span><b class="${t.turned ? "bad" : ""}">${t.turned || 0}</b></div>
+        <div class="stat"><span>Units thrown away</span><b class="${t.thrown ? "bad" : ""}">${t.thrown || 0}</b></div>
+        <div class="stat"><span>Leftover sold back to Mr Tan (half price)</span><b class="${t.buybackUnits ? "warn" : ""}">${t.buybackUnits || 0} units · ${money(t.buyback || 0)}</b></div>
+      </div>
+      ${tips(t, left)}
+    </div>
+    <div class="card"><h2>${p.icon} ${p.name} – final ranking</h2>
+      <table><tr><th>#</th><th>Shop</th><th class="num">Profit</th></tr>
+      ${market.map(x => `<tr class="${x.id === S.id ? "me" : ""}"><td>${x.marketRank}</td><td>${esc(x.name)}</td><td class="num">${money(x.profit)}</td></tr>`).join("")}</table>
+    </div>
+    <button class="ghost" id="h">Back to start</button>`;
+  $("#h").onclick = home;
+}
+function tips(t, left){
+  const out = [];
+  if ((t.turned || 0) > 50) out.push("You turned away a lot of customers. Ordering a little more, or using express when the shelf was low, would have earned more.");
+  if ((t.thrown || 0) > 30) out.push("A lot of stock expired. Big orders are cheaper per unit, but only if you can sell them in time.");
+  if ((t.storage || 0) > (t.revenue || 0) * 0.08) out.push("Storage cost you a lot. Keeping less stock on the shelf would have saved money.");
+  if ((t.buybackUnits || 0) > 30) out.push("You had a lot of stock left at the end and only got half your money back for it.");
+  if (!out.length) out.push("Nicely balanced! You kept your shelf stocked without much waste.");
+  return out.map(s => `<div class="notice blue">💡 ${s}</div>`).join("");
+}
+
+function howToPlay(open){
+  return `<div class="card"><details ${open ? "open" : ""}><summary>How to play</summary>
+    <ul>
+      <li>You run a shop. Each week you make <b>2 decisions</b>: how much stock to buy, and your selling price.</li>
+      <li><b>Buy more at once → cheaper per unit</b>, and the delivery fee is shared across more units.</li>
+      <li><b>Normal delivery</b> arrives next week. <b>Express</b> arrives today but costs more.</li>
+      <li>Unsold stock costs <b>storage</b> every week, and fresh products <b>expire</b> and get thrown away.</li>
+      <li><b>Lower price → more customers</b>, but less profit on each one. If your shelf is empty, your customers go to another shop.</li>
+      <li>Watch out for <b>surprise weeks</b> 🎉🌧️ – they change how many customers come.</li>
+      <li>If your shelf is empty, about half your customers go to another shop – the rest go home.</li>
+      <li>At the end, Mr Tan buys back leftover stock at <b>half</b> what you paid.</li>
+      <li>Earn <b>badges</b> each week: 🏆 Top seller, 🏷️ Best price, 🛡️ Never ran out, ♻️ Zero waste.</li>
+      <li>The shop with the <b>most profit</b> at the end wins!</li>
+    </ul></details></div>`;
+}
+
+/* ======================= START ======================= */
+(function boot(){
+  const drawSoundBtn = () => $("#soundBtn").textContent = Sound.on ? "🔊" : "🔇";
+  drawSoundBtn();
+  $("#soundBtn").onclick = () => { Sound.on = !Sound.on; localStorage.setItem("stockup-sound", Sound.on ? "on" : "off"); drawSoundBtn(); };
+  
+  const t = sessionStorage.getItem("stockup-teacher");
+  const s = sessionStorage.getItem("stockup-player");
+  if (t) return teacherRun(t);
+  if (s) { try { const o = JSON.parse(s); return studentRun(o.code, o.id); } catch(e){} }
+  home();
+})();
+</script>
+</body>
+</html>
