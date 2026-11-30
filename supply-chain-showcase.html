@@ -17,7 +17,10 @@
 
   /* ---------- top bar ---------- */
   .topbar{flex:0 0 auto;background:linear-gradient(120deg,var(--navy),var(--blue));color:#fff;padding:8px 14px;
-          display:flex;align-items:center;gap:16px}
+          display:grid;grid-template-columns:1fr 1fr;align-items:center}
+  .half{display:flex;align-items:center;gap:14px;min-width:0}
+  .half.left{padding-right:28px}
+  .half.right{justify-content:flex-end;padding-left:28px}
   .topbar h1{margin:0;font-size:20px;white-space:nowrap}
   .status{background:#fff;color:var(--navy);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:700;white-space:nowrap}
   .status.stopped{color:var(--muted)}
@@ -43,6 +46,11 @@
   /* ---------- order buttons along the bottom ---------- */
   .orders{flex:0 0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:8px 10px 10px}
   .card{background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:10px;min-width:0}
+  .orders .card:nth-child(2){margin-right:10px}
+  .orders .card:nth-child(3){margin-left:10px}
+  #guides .gv,#guides .gh{position:fixed;background:rgba(255,0,0,.55);z-index:50;pointer-events:none}
+  #guides .gv{left:calc(50% - 2px);top:0;bottom:0;width:4px}
+  #guides .gh{top:calc(50% - 2px);left:0;right:0;height:4px}
   .card .big{font-size:34px;line-height:1}
   .card .info{flex:1 1 auto;min-width:0}
   .card h3{margin:0 0 3px;font-size:16px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -86,8 +94,11 @@
   /* ---------- narrow / portrait screens: let it scroll ---------- */
   @media (max-width:1000px), (orientation:portrait){
     body{height:auto;overflow:auto}
-    .topbar{flex-wrap:wrap}
-    .ticker{flex-basis:100%;order:5}
+    .topbar{display:flex;flex-wrap:wrap;gap:8px}
+    .half{flex-wrap:wrap}
+    .half.left,.half.right{padding:0}
+    .ticker{flex-basis:100%}
+    .orders .card:nth-child(2),.orders .card:nth-child(3){margin:0}
     .mapwrap{flex:none;aspect-ratio:1280/660;overflow-x:auto}
     .orders{grid-template-columns:1fr 1fr}
     .cols{grid-template-columns:1fr}
@@ -101,9 +112,12 @@
 </head>
 <body>
 <div class="topbar">
+ <div class="half left">
   <h1><span class="emoji">🌏</span> How a Supply Chain Works</h1>
   <div class="status stopped" id="statusMsg">⏸ Stopped</div>
-  <div class="ticker emoji" id="ticker">Press an <b>Order</b> button below — one press is one order.</div>
+  <div class="ticker emoji" id="ticker">Press an <b>Order</b> button — one press is one order.</div>
+ </div>
+ <div class="half right">
   <div class="speedctl">
     <label for="speedSlider">Speed: <b id="speedVal">4</b> (1 slow – 10 fast)</label>
     <input type="range" id="speedSlider" min="1" max="10" step="1" value="4">
@@ -111,7 +125,10 @@
   <div class="clock" id="clock">Day 1, 08:00<small>Supply chain clock</small></div>
   <button class="tbtn ghost" id="infoBtn">How it works</button>
   <button class="tbtn" id="resetBtn">Start over</button>
+ </div>
 </div>
+<!-- press G to show where the gaps between screens are (for a 2×2 screen wall) -->
+<div id="guides" hidden><div class="gv"></div><div class="gh"></div></div>
 
 <div class="mapwrap">
   <svg id="map" viewBox="0 0 1280 660" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the supply chain"></svg>
@@ -161,20 +178,20 @@
    1. PLACES ON THE MAP
 ------------------------------------------------------------------ */
 const NODES = {
-  elec : {name:"Electronics\nFactory",  icon:"🏭", x:95,   y:120, gear:true},
-  shoe : {name:"Shoe\nFactory",         icon:"🏭", x:95,   y:330, gear:true},
-  bike : {name:"Bike Parts\nFactory",   icon:"🏭", x:95,   y:540, gear:true},
-  asm1 : {name:"Phone\nAssembly Plant", icon:"🔧", x:265,  y:120, gear:true},
-  expT : {name:"Container\nTerminal",   icon:"🏗️", x:265,  y:330},
-  expP : {name:"Export\nPort",          icon:"⚓", x:405,  y:330},
-  impP : {name:"Import\nPort",          icon:"⚓", x:770,  y:330},
-  impT : {name:"Container\nTerminal",   icon:"🏗️", x:910,  y:330},
-  asm2 : {name:"Bike\nAssembly Plant",  icon:"🔧", x:1060, y:130, gear:true},
-  juice: {name:"Juice\nFactory",        icon:"🏭", x:910,  y:555, gear:true},
-  dc   : {name:"Distribution\nCentre",  icon:"🏬", x:1060, y:450},
-  cp   : {name:"Customer\nCollection Point", icon:"🏪", x:1205, y:450}
+  elec : {name:"Electronics\nFactory",  icon:"🏭", x:95, y:135, gear:true},
+  shoe : {name:"Shoe\nFactory",         icon:"🏭", x:95, y:505, gear:true},
+  bike : {name:"Bike Parts\nFactory",   icon:"🏭", x:400, y:135, gear:true},
+  asm1 : {name:"Phone\nAssembly Plant", icon:"🔧", x:250, y:135, gear:true},
+  expT : {name:"Container\nTerminal",   icon:"🏗️", x:250, y:505},
+  expP : {name:"Export\nPort",          icon:"⚓", x:400, y:505},
+  impP : {name:"Import\nPort",          icon:"⚓", x:770, y:505},
+  impT : {name:"Container\nTerminal",   icon:"🏗️", x:910, y:505},
+  asm2 : {name:"Bike\nAssembly Plant",  icon:"🔧", x:860, y:135, gear:true},
+  juice: {name:"Juice\nFactory",        icon:"🏭", x:1010, y:135, gear:true},
+  dc   : {name:"Distribution\nCentre",  icon:"🏬", x:1060, y:505},
+  cp   : {name:"Customer\nCollection Point", icon:"🏪", x:1205, y:505}
 };
-const SEA_PATH = [[405,330],[485,305],[545,275],[600,330],[655,380],[715,340],[770,330]];
+const SEA_PATH = [[400,505],[480,480],[535,450],[590,500],[645,550],[710,520],[770,505]];
 
 /* ------------------------------------------------------------------
    2. PRODUCTS AND THEIR JOURNEYS  (times are in supply-chain hours)
@@ -577,7 +594,8 @@ const vehLayer = (()=>{
   }
   const t1 = el("text",{x:240,y:32,"text-anchor":"middle",class:"region"},map); t1.textContent="OVERSEAS · WHERE THINGS ARE MADE";
   const t2 = el("text",{x:990,y:32,"text-anchor":"middle",class:"region"},map); t2.textContent="HOME COUNTRY · WHERE CUSTOMERS ARE";
-  const t3 = el("text",{x:590,y:200,"text-anchor":"middle",class:"sea-label"},map); t3.textContent="Ocean · 2½ days";
+  const t3 = el("text",{x:575,y:200,"text-anchor":"middle",class:"sea-label"},map);
+  [["Ocean",0],["2½ days",21]].forEach(([w,dy])=>{ const ts=el("tspan",{x:575,dy:dy},t3); ts.textContent=w; });
 
   // roads
   const seen = new Set();
@@ -865,6 +883,7 @@ const overlay=document.getElementById("overlay");
 document.getElementById("infoBtn").addEventListener("click",()=>overlay.classList.add("open"));
 document.getElementById("closeBtn").addEventListener("click",()=>overlay.classList.remove("open"));
 overlay.addEventListener("click",e=>{ if(e.target===overlay) overlay.classList.remove("open"); });
+document.addEventListener("keydown",e=>{ if((e.key==="g"||e.key==="G") && !e.ctrlKey && !e.metaKey){ const g=document.getElementById("guides"); g.hidden=!g.hidden; } });
 const slider=document.getElementById("speedSlider");
 slider.addEventListener("input",()=>{ speedLevel=+slider.value; document.getElementById("speedVal").textContent=speedLevel; });
 
@@ -1004,13 +1023,14 @@ const seenOrders = new Set();
 let firstSnapshot = true;
 
 // --- the QR card drawn on the ocean ---
+const QX = 1180, QY = 52;   // where the QR card sits on the map (top-right corner)
 const qrCard = el("g",{style:"cursor:pointer",opacity:0},map);
-el("rect",{x:498,y:418,width:184,height:230,rx:16,fill:"#ffffff",stroke:"#0b3d91","stroke-width":3},qrCard);
-const qrTitle = el("text",{x:590,y:442,"text-anchor":"middle","font-size":15,"font-weight":800,fill:"#0b3d91",class:"emoji"},qrCard);
+el("rect",{x:QX-92,y:QY,width:184,height:230,rx:16,fill:"#ffffff",stroke:"#0b3d91","stroke-width":3},qrCard);
+const qrTitle = el("text",{x:QX,y:QY+24,"text-anchor":"middle","font-size":15,"font-weight":800,fill:"#0b3d91",class:"emoji"},qrCard);
 qrTitle.textContent = "📱 Scan to order";
 const qrImg = el("g",{},qrCard);
-const qrCode = el("text",{x:590,y:621,"text-anchor":"middle","font-size":17,"font-weight":800,fill:"#0b3d91","letter-spacing":2},qrCard);
-const qrNote = el("text",{x:590,y:637,"text-anchor":"middle","font-size":11.5,fill:"#5a6f91"},qrCard);
+const qrCode = el("text",{x:QX,y:QY+203,"text-anchor":"middle","font-size":17,"font-weight":800,fill:"#0b3d91","letter-spacing":2},qrCard);
+const qrNote = el("text",{x:QX,y:QY+219,"text-anchor":"middle","font-size":11.5,fill:"#5a6f91"},qrCard);
 qrNote.textContent = "Tap to make bigger";
 qrCard.addEventListener("click", ()=>{ if (ROOM) document.getElementById("qrOverlay").classList.add("open"); });
 
@@ -1025,7 +1045,7 @@ function showQR(){
   const link = orderLink(), {d,size} = qrPath(link);
   const box = 148, scale = box/size;
   qrImg.innerHTML = "";
-  el("path",{d, fill:"#0b3d91", transform:`translate(${590-box/2} 452) scale(${scale})`, "shape-rendering":"crispEdges"}, qrImg);
+  el("path",{d, fill:"#0b3d91", transform:`translate(${QX-box/2} ${QY+34}) scale(${scale})`, "shape-rendering":"crispEdges"}, qrImg);
   qrCode.textContent = "Room " + ROOM;
   qrCard.setAttribute("opacity",1);
   // the big version for scanning from far away
