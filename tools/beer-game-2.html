@@ -387,13 +387,14 @@ let Online = null;
 if (useFirebase) {
   firebase.initializeApp(FIREBASE_CONFIG);
   const fdb = firebase.database();
+  const at = p => p ? fdb.ref(p) : fdb.ref(); // an empty path means the top of the database (fdb.ref("") fails)
   Online = {
-    get: async p => (await fdb.ref(p).once("value")).val(),
-    set: (p, v) => fdb.ref(p).set(v),
-    update: (p, o) => (p ? fdb.ref(p) : fdb.ref()).update(o),
-    on(p, cb){ const ref = fdb.ref(p); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); },
+    get: async p => (await at(p).once("value")).val(),
+    set: (p, v) => at(p).set(v),
+    update: (p, o) => at(p).update(o),
+    on(p, cb){ const ref = at(p); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); },
     // Change something safely when two phones might change it at the same moment. fn returns undefined to cancel.
-    tx: (p, fn) => fdb.ref(p).transaction(fn).then(r => r.committed)
+    tx: (p, fn) => at(p).transaction(fn).then(r => r.committed)
   };
 }
 // Practice games live only in this browser tab.
