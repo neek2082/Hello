@@ -240,6 +240,16 @@
   .nameWrap{display:inline-flex;align-items:center;gap:2px}
   .unlock{background:#fff;border:1px solid var(--line);border-radius:20px;padding:3px 7px;font-size:13px;color:var(--text)}
   .unlock.open{background:#fff3d6;border-color:#e0b100}
+  .lobbyJoin{display:flex;gap:24px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .qrBox{width:260px;max-width:100%;background:#fff;border:2px solid var(--line);border-radius:14px;padding:6px}
+  .qrBox svg,.qrMini svg,.qrBig svg{display:block;width:100%;height:auto}
+  button.joinBox{display:flex;align-items:center;gap:12px;font:inherit;cursor:pointer;border:none;text-align:left}
+  .qrMini{width:96px;flex:none;background:#fff;border-radius:8px;padding:3px}
+  .qrOverlay{position:fixed;inset:0;z-index:50;background:var(--navy);display:flex;align-items:center;justify-content:center;gap:5vw;padding:4vh 4vw;flex-wrap:wrap;cursor:pointer}
+  .qrBig{width:min(80vh,80vw);background:#fff;border-radius:18px;padding:1.5vh}
+  .qrSide{color:#fff;text-align:center;font-size:clamp(18px,2.4vw,34px)}
+  .qrSide .code{color:#fff;font-size:clamp(48px,8vw,120px)}
+  .qrSide button{width:auto;margin-top:10px}
 </style>
 </head>
 <body>
@@ -606,6 +616,129 @@ function rankings(game){
   return {rows, byProd};
 }
 
+/* ======================= QR CODE ======================= */
+// A small QR code maker (byte mode, medium error correction, versions 1–10), so no outside library is needed.
+const QR = (() => {
+  const ECC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];   // error-correction codewords per block (level M)
+  const BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];        // number of blocks (level M)
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 255; };
+  const rawModules = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const dataCodewords = v => Math.floor(rawModules(v) / 8) - ECC[v] * BLOCKS[v];
+  function divisor(deg){ const r = new Array(deg).fill(0); r[deg - 1] = 1; let root = 1;
+    for (let i = 0; i < deg; i++) { for (let j = 0; j < deg; j++) { r[j] = mul(r[j], root); if (j + 1 < deg) r[j] ^= r[j + 1]; } root = mul(root, 2); } return r; }
+  function remainder(data, div){ const r = new Array(div.length).fill(0);
+    for (const b of data) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => r[i] ^= mul(c, f)); } return r; }
+  function alignPos(v, size){ if (v === 1) return []; const n = Math.floor(v / 7) + 2, step = Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2;
+    const r = [6]; for (let p = size - 7; r.length < n; p -= step) r.splice(1, 0, p); return r; }
+
+  function make(text){
+    const bytes = Array.from(new TextEncoder().encode(text));
+    let v = 1;
+    while (v <= 10 && 4 + (v < 10 ? 8 : 16) + bytes.length * 8 > dataCodewords(v) * 8) v++;
+    if (v > 10) throw new Error("Text too long for QR");
+    // data bits
+    const bits = [], put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    const cap = dataCodewords(v) * 8;
+    put(0, Math.min(4, cap - bits.length));
+    put(0, (8 - bits.length % 8) % 8);
+    for (let p = 0xEC; bits.length < cap; p ^= 0xEC ^ 0x11) put(p, 8);
+    const data = []; for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+    // error correction + interleave
+    const nb = BLOCKS[v], el = ECC[v], raw = Math.floor(rawModules(v) / 8), nShort = nb - raw % nb, shortLen = Math.floor(raw / nb);
+    const div = divisor(el), blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) {
+      const d = data.slice(k, k + shortLen - el + (i < nShort ? 0 : 1)); k += d.length;
+      const e = remainder(d, div); if (i < nShort) d.push(0); blocks.push(d.concat(e));
+    }
+    const words = [];
+    for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - el || j >= nShort) words.push(b[i]); });
+    // grid
+    const size = v * 4 + 17, mod = [], fn = [];
+    for (let y = 0; y < size; y++) { mod.push(new Array(size).fill(false)); fn.push(new Array(size).fill(false)); }
+    const set = (x, y, d) => { mod[y][x] = d; fn[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [size - 4, 3], [3, size - 4]].forEach(([cx, cy]) => {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+      }
+    });
+    const ap = alignPos(v, size), last = ap.length - 1;
+    ap.forEach((a, i) => ap.forEach((b, j) => {
+      if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) return;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(a + dx, b + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }));
+    const formatBits = mask => {
+      const d = (0 << 3) | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const b = ((d << 10) | r) ^ 0x5412, g = i => ((b >>> i) & 1) === 1;
+      for (let i = 0; i <= 5; i++) set(8, i, g(i));
+      set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8));
+      for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+      for (let i = 0; i < 8; i++) set(size - 1 - i, 8, g(i));
+      for (let i = 8; i < 15; i++) set(8, size - 15 + i, g(i));
+      set(8, size - 8, true);
+    };
+    formatBits(0);
+    if (v >= 7) {
+      let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+      const b = (v << 12) | r;
+      for (let i = 0; i < 18; i++) { const bit = ((b >>> i) & 1) === 1, a = size - 11 + i % 3, c = Math.floor(i / 3); set(a, c, bit); set(c, a, bit); }
+    }
+    // place data
+    let i = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+        const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+        if (!fn[y][x] && i < words.length * 8) { mod[y][x] = ((words[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; }
+      }
+    }
+    // try all 8 masks, keep the one with the lowest penalty
+    const masks = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+      (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+      (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+    const applyMask = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && masks[m](x, y)) mod[y][x] = !mod[y][x]; };
+    const penalty = () => {
+      let p = 0, dark = 0;
+      for (let a = 0; a < 2; a++) for (let y = 0; y < size; y++) {
+        let run = 1;
+        for (let x = 1; x <= size; x++) {
+          const cur = x < size ? (a ? mod[x][y] : mod[y][x]) : null, prev = a ? mod[x - 1][y] : mod[y][x - 1];
+          if (cur === prev) run++; else { if (run >= 5) p += run - 2; run = 1; }
+        }
+      }
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) { const c = mod[y][x]; if (c === mod[y][x + 1] && c === mod[y + 1][x] && c === mod[y + 1][x + 1]) p += 3; }
+      mod.forEach(r => r.forEach(c => { if (c) dark++; }));
+      p += Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+      return p;
+    };
+    let best = 0, bestP = Infinity;
+    for (let m = 0; m < 8; m++) { applyMask(m); formatBits(m); const p = penalty(); if (p < bestP) { bestP = p; best = m; } applyMask(m); }
+    applyMask(best); formatBits(best);
+    return mod;
+  }
+  // An SVG picture of the QR code, with a white border
+  function svg(text){
+    const m = make(text), n = m.length, q = 4;
+    let path = "";
+    m.forEach((row, y) => row.forEach((d, x) => { if (d) path += `M${x + q} ${y + q}h1v1h-1z`; }));
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="QR code to join the game"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#0b2f6b"/></svg>`;
+  }
+  return {make, svg};
+})();
+
+// The link a phone opens when it scans the QR code: the join page with the code already filled in
+const joinLink = code => location.href.split(/[?#]/)[0] + "?code=" + code;
+function showBigQR(code){
+  const o = document.createElement("div");
+  o.className = "qrOverlay";
+  o.innerHTML = `<div class="qrBig">${QR.svg(joinLink(code))}</div>
+    <div class="qrSide"><p>Scan with your phone camera<br>or go to <b>${esc(joinAddress())}</b></p><div class="code">${code}</div><button class="big ghost">Close</button></div>`;
+  o.onclick = () => o.remove();
+  document.body.appendChild(o);
+}
+
 /* ======================= SCREENS ======================= */
 let unsub = null;
 function stopListening(){ if (unsub) { unsub(); unsub = null; } }
@@ -841,8 +974,15 @@ function teacherRender(code, g){
     const nProducts = Math.max(1, Math.ceil(ids.length / SHOPS_PER_PRODUCT));
     app.innerHTML = `
       <div class="card">
-        <p class="center muted" style="margin:0">Students: go to <b>${esc(joinAddress())}</b>, tap <b>Join a game</b> and type the code</p>
-        <div class="code">${code}</div>
+        <div class="lobbyJoin">
+          <div class="qrBox">${QR.svg(joinLink(code))}</div>
+          <div class="grow center">
+            <p style="margin:0;font-size:18px"><b>Scan the QR code</b> with your phone camera to join</p>
+            <p class="muted" style="margin:6px 0">or go to <b>${esc(joinAddress())}</b>, tap <b>Join a game</b> and type the code</p>
+            <div class="code">${code}</div>
+            <button class="ghost small" id="bigQR">⛶ Show QR code full screen</button>
+          </div>
+        </div>
       </div>
       <div class="card">
         <h2>Shops joined: ${ids.length}</h2>
@@ -868,6 +1008,7 @@ function teacherRender(code, g){
       await DB.update("games/" + code, {"players": a.players, "meta/markets": a.markets, "mk": mk, "meta/week": 1, "meta/phase": "play"});
     };
     $("#quit").onclick = home;
+    $("#bigQR").onclick = () => showBigQR(code);
     return;
   }
 
@@ -879,7 +1020,7 @@ function teacherRender(code, g){
     top = `
       <div class="card">
         <div class="row">
-          <div class="joinBox"><span>Join at <b>${esc(joinAddress())}</b></span><div class="code small">${code}</div></div>
+          <button class="joinBox" id="bigQR" title="Show the QR code full screen"><div class="qrMini">${QR.svg(joinLink(code))}</div><div><span>Scan or go to <b>${esc(joinAddress())}</b></span><div class="code small">${code}</div></div></button>
           <div class="grow"><h2 style="margin:0">${markets.length} group${markets.length > 1 ? "s" : ""} playing</h2>
           <span class="muted">${finished} of ${markets.length} groups finished all ${m.maxWeeks} weeks · each group moves at its own pace.
           Late students can still join with the code; anyone logged out can type the same code and name to get back in.</span></div>
@@ -918,6 +1059,7 @@ function teacherRender(code, g){
     ${m.phase === "ended" ? `<button class="small" id="again">Start a new game</button>` : ""}</div>`;
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tView.tab = b.dataset.tab; teacherRender(code, g); });
   $("#quit").onclick = home;
+  if ($("#bigQR")) $("#bigQR").onclick = () => showBigQR(code);
   if ($("#lockPin")) $("#lockPin").onclick = () => { PinStore.forget(); home(); };
   $("#delGame").onclick = async () => {
     if (!confirm("Delete this game? Every shop and result is removed and the code stops working. This can't be undone.")) return;
