@@ -628,7 +628,7 @@ function home(){
     ${useFirebase ? "" : `<div class="notice yellow" style="margin-top:16px">
       <b>Practice mode.</b> The game only works in browser tabs on this computer. Open one tab as the teacher and others as students to try it.
       To play on students' phones, add your Firebase settings (instructions at the top of the file).</div>`}`;
-  $("#goStudent").onclick = studentJoin;
+  $("#goStudent").onclick = () => studentJoin();
   $("#goTeacher").onclick = teacherSetup;
 }
 
@@ -1089,7 +1089,7 @@ function studentJoin(prefill){
       <button class="big" id="join">Join</button>
     </div>
     <button class="ghost" id="back">← Back</button>`;
-  if (prefill) $("#code").value = prefill;
+  if (typeof prefill === "string" && prefill) $("#code").value = prefill;
   $("#back").onclick = home;
   $("#join").onclick = async () => {
     const code = $("#code").value.trim().toUpperCase(), name = $("#name").value.trim().replace(/\s+/g, " ");
