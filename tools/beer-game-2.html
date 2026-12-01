@@ -159,6 +159,13 @@
   .names{display:flex;flex-wrap:wrap;gap:6px}
   .names span{background:var(--sky);border:1px solid var(--line);padding:4px 10px;border-radius:20px;font-size:14px}
 
+  .qrRow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .qrBox{background:#fff;border:2px solid var(--line);border-radius:12px;padding:4px;line-height:0;cursor:zoom-in}
+  .qrFull{position:fixed;inset:0;z-index:50;background:rgba(11,47,107,.92);display:flex;align-items:center;justify-content:center;padding:16px}
+  .qrFull .inner{background:#fff;border-radius:18px;padding:18px 22px;text-align:center;max-width:96vw;max-height:96vh;overflow:auto}
+  .qrFull h2{margin:0 0 4px;color:var(--navy);font-size:24px}
+  .qrFull .code{margin:4px 0 0}
+
   /* results */
   .scorecard{text-align:center}
   .eyebrow{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
@@ -251,6 +258,8 @@ const Keep = {
 };
 // Each phone/browser gets its own secret key, so only the phone that joined with a name can use it.
 function deviceKey(){ let k = Keep.get("beer-device"); if (!k) { k = "d" + Math.random().toString(36).slice(2) + Date.now().toString(36); Keep.set("beer-device", k); } return k; }
+// The web address students open to join this game, with the code already filled in.
+const joinLink = code => (/^https?:/.test(location.protocol) ? location.origin + location.pathname : location.href.split(/[?#]/)[0]) + "?code=" + code;
 const joinAddress = () => (location.host ? location.host + location.pathname : location.pathname.split("/").pop());
 
 /* ======================= PICTURES ======================= */
@@ -516,6 +525,125 @@ function weeklyRows(list){
   return rows;
 }
 
+/* ======================= QR CODE (made in the page, no outside service) ======================= */
+// Byte mode, medium error correction, sizes 1–10 (up to about 200 characters).
+const QR = (() => {
+  const ECC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];  // error-correction codewords per block (level M)
+  const BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];        // number of blocks (level M)
+  const rawModules = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const dataCodewords = v => Math.floor(rawModules(v) / 8) - ECC[v] * BLOCKS[v];
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; };
+  function divisor(deg){
+    const r = new Array(deg).fill(0); r[deg - 1] = 1; let root = 1;
+    for (let i = 0; i < deg; i++) { for (let j = 0; j < deg; j++) { r[j] = mul(r[j], root); if (j + 1 < deg) r[j] ^= r[j + 1]; } root = mul(root, 2); }
+    return r;
+  }
+  function remainder(data, div){
+    const r = div.map(() => 0);
+    for (const b of data) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => r[i] ^= mul(c, f)); }
+    return r;
+  }
+  const bit = (x, i) => ((x >>> i) & 1) !== 0;
+
+  function make(text){
+    const bytes = Array.from(new TextEncoder().encode(text));
+    let v = 1;
+    for (; v <= 10; v++) if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(v) * 8) break;
+    if (v > 10) throw new Error("Text too long for a QR code");
+    // 1) the data bits
+    const bits = [];
+    const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    const cap = dataCodewords(v) * 8;
+    put(0, Math.min(4, cap - bits.length));
+    put(0, (8 - bits.length % 8) % 8);
+    for (let pad = 0xEC; bits.length < cap; pad ^= 0xEC ^ 0x11) put(pad, 8);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+    // 2) error correction, mixed together block by block
+    const nb = BLOCKS[v], el = ECC[v], raw = Math.floor(rawModules(v) / 8);
+    const nShort = nb - raw % nb, shortLen = Math.floor(raw / nb), div = divisor(el), blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) {
+      const d = data.slice(k, k + shortLen - el + (i < nShort ? 0 : 1)); k += d.length;
+      const e = remainder(d, div);
+      if (i < nShort) d.push(0);
+      blocks.push(d.concat(e));
+    }
+    const all = [];
+    for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - el || j >= nShort) all.push(b[i]); });
+    // 3) the square
+    const size = v * 4 + 17;
+    const mod = Array.from({length: size}, () => new Array(size).fill(false));
+    const fixed = Array.from({length: size}, () => new Array(size).fill(false));
+    const set = (x, y, dark) => { mod[y][x] = dark; fixed[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [size - 4, 3], [3, size - 4]].forEach(([cx, cy]) => {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+      }
+    });
+    if (v > 1) {
+      const n = Math.floor(v / 7) + 2, step = Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2, pos = [6];
+      for (let p = size - 7; pos.length < n; p -= step) pos.splice(1, 0, p);
+      pos.forEach((a, i) => pos.forEach((b, j) => {
+        if ((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)) return;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(a + dx, b + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+      }));
+    }
+    const drawFormat = mask => {
+      const d = (0 << 3) | mask; let r = d;   // level M = 0
+      for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const b = ((d << 10) | r) ^ 0x5412;
+      for (let i = 0; i <= 5; i++) set(8, i, bit(b, i));
+      set(8, 7, bit(b, 6)); set(8, 8, bit(b, 7)); set(7, 8, bit(b, 8));
+      for (let i = 9; i < 15; i++) set(14 - i, 8, bit(b, i));
+      for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(b, i));
+      for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(b, i));
+      set(8, size - 8, true);
+    };
+    drawFormat(0);
+    if (v >= 7) {
+      let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+      const b = (v << 12) | r;
+      for (let i = 0; i < 18; i++) { const a = size - 11 + i % 3, c = Math.floor(i / 3); set(a, c, bit(b, i)); set(c, a, bit(b, i)); }
+    }
+    let i = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+        const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+        if (!fixed[y][x] && i < all.length * 8) { mod[y][x] = bit(all[i >>> 3], 7 - (i & 7)); i++; }
+      }
+    }
+    // 4) try the 8 patterns and keep the easiest one to scan
+    const MASKS = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+      (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+      (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+    const flip = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fixed[y][x] && MASKS[m](x, y)) mod[y][x] = !mod[y][x]; };
+    const penalty = () => {
+      let p = 0, dark = 0;
+      const runs = get => { for (let a = 0; a < size; a++) { let run = 1; for (let b = 1; b <= size; b++) { if (b < size && get(a, b) === get(a, b - 1)) run++; else { if (run >= 5) p += run - 2; run = 1; } } } };
+      runs((a, b) => mod[a][b]); runs((a, b) => mod[b][a]);
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) { const c = mod[y][x]; if (c === mod[y][x + 1] && c === mod[y + 1][x] && c === mod[y + 1][x + 1]) p += 3; }
+      mod.forEach(row => row.forEach(c => { if (c) dark++; }));
+      return p + Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+    };
+    let best = 0, bestP = Infinity;
+    for (let m = 0; m < 8; m++) { flip(m); drawFormat(m); const p = penalty(); if (p < bestP) { bestP = p; best = m; } flip(m); }
+    flip(best); drawFormat(best);
+    return mod;
+  }
+  // The QR code as an SVG picture (dark squares on white, with the white border scanners need)
+  function svg(text, px){
+    const m = make(text), n = m.length, q = 4;
+    let d = "";
+    m.forEach((row, y) => row.forEach((c, x) => { if (c) d += `M${x + q} ${y + q}h1v1h-1z`; }));
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR code to join the game"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0b2f6b"/></svg>`;
+  }
+  return {make, svg};
+})();
+
 /* ======================= SCREENS ======================= */
 let unsub = null;
 let V = {}; // what this screen is showing
@@ -695,14 +823,16 @@ function teacherRender(code, g){
   const list = classEntries(g);
   app.innerHTML = `
     <div class="card">
-      <div class="row">
-        <div class="joinBox"><span>Join at <b>${esc(joinAddress())}</b></span><div class="code small">${code}</div></div>
-        <div class="grow"><h2 style="margin:0">Beer Game: all teams</h2>
+      <div class="qrRow">
+        <div class="qrBox" id="qrSmall" title="Show the QR code big">${QR.svg(joinLink(code), 132)}</div>
+        <div class="joinBox"><span>Scan the QR code, or go to<br><b>${esc(joinAddress())}</b></span><div class="code small">${code}</div></div>
+        <div class="grow" style="min-width:220px"><h2 style="margin:0">Beer Game: all teams</h2>
           <span class="muted">${Object.keys(people).length} joined · ${seated} in a seat · ${playing} team${playing === 1 ? "" : "s"} playing · ${done} finished ·
           ${m.weeks || DEFAULT_WEEKS} weeks · ${m.limit ? (m.limit / 60) + " min to order each week" : "no time limit"}</span></div>
       </div>
-      <p class="muted">Students go to the address above, tap <b>Join a game</b>, type the code and their name, then pick a team and a business.
-      A team starts by itself when all 4 seats are filled. If someone is away, press <b>Start now</b> and the computer runs the empty seats.
+      <button class="small" id="qrBig" style="margin-top:10px">📱 Show QR code big (for the projector)</button>
+      <p class="muted">Students scan the QR code (the game code is filled in for them) or go to the address above and tap <b>Join a game</b>. Then they type their name and pick a team and a business.
+      A team starts by itself when all 4 seats are filled. Only you can start a team that isn't full: press <b>Start now</b> on its card and the computer runs the empty seats.
       Anyone who gets logged out can type the same code and name on the same phone to get back in.</p>
       ${unseated.length ? `<p class="muted" style="margin-bottom:4px">Joined but not in a seat yet:</p><div class="names">${unseated.map(id => `<span>${esc(people[id].name)}</span>`).join("")}</div>` : ""}
       <div class="row" style="margin-top:12px">
@@ -727,6 +857,7 @@ function teacherRender(code, g){
     </div>`;
 
   $("#quit").onclick = home;
+  $("#qrBig").onclick = $("#qrSmall").onclick = () => showQrBig(code);
   if ($("#addTeam")) $("#addTeam").onclick = () => Online.set(`games/${code}/meta/teams`, keys.length + 1);
   if ($("#startAll")) $("#startAll").onclick = () => {
     if (!confirm("Start every waiting team now? The computer runs any empty seats.")) return;
@@ -761,6 +892,21 @@ function teacherRender(code, g){
   app.querySelectorAll("[data-unlock]").forEach(b => b.onclick = () => Online.set(`games/${code}/people/${b.dataset.unlock}/key`, null));
 }
 
+// A big QR code over the whole screen, for the projector. Tap anywhere to close.
+function showQrBig(code){
+  const old = document.querySelector(".qrFull"); if (old) old.remove();
+  const px = Math.max(220, Math.min(window.innerHeight - 260, window.innerWidth - 80, 640));
+  const d = document.createElement("div");
+  d.className = "qrFull";
+  d.innerHTML = `<div class="inner"><h2>Scan to join the Beer Game</h2>
+    <div style="line-height:0">${QR.svg(joinLink(code), px)}</div>
+    <p class="muted" style="margin:8px 0 0">or go to <b>${esc(joinAddress())}</b> and type the code</p>
+    <div class="code">${code}</div>
+    <button class="ghost" style="margin-top:8px">Close</button></div>`;
+  d.onclick = () => d.remove();
+  document.body.appendChild(d);
+}
+
 function teamCard(g, k){
   const t = (g.teams || {})[k] || {}, st = t.status || "lobby", n = k.slice(1), taken = seatsTaken(t), people = g.people || {};
   const placed = st === "playing" ? ordersThisWeek(t) : {};
@@ -783,6 +929,7 @@ function teamCard(g, k){
     <ul class="seats">${ROLES.map(seat).join("")}</ul>
     ${t.state && st !== "lobby" ? `<p class="muted" style="margin:0">Team cost ${st === "done" ? "" : "so far "}<b>${money(teamCost(t.state))}</b></p>` : ""}
     ${st === "lobby" && taken > 0 && taken < ROLES.length ? `<button class="small" data-start="${k}" style="margin-top:8px">▶ Start now with computer players</button>` : ""}
+    ${st === "lobby" && !taken ? `<p class="muted" style="margin:8px 0 0">The <b>Start now</b> button appears here once a student takes a seat in this team.</p>` : ""}
   </div>`;
 }
 
@@ -800,7 +947,7 @@ function studentJoin(prefill){
       <button class="big" id="join">Join</button>
     </div>
     <button class="ghost" id="back">← Back</button>`;
-  if (prefill) $("#code").value = prefill;
+  if (prefill) { $("#code").value = prefill; $("#name").focus(); }
   $("#back").onclick = home;
   $("#join").onclick = async () => {
     const code = $("#code").value.trim().toUpperCase(), name = $("#name").value.trim().replace(/\s+/g, " ");
@@ -947,21 +1094,19 @@ function renderLobby(ctx){
     <div class="card">
       <h2>Team ${ctx.teamNo} – waiting room</h2>
       <p>You are the <b>${roleName(ctx.role)}</b>. The game starts by itself when all 4 seats are filled (${taken} of 4 so far).
-      If a teammate is away, press <b>Start now</b> and the computer runs their business.</p>
+      If a teammate is away, your lecturer can start your team's game and the computer will run their business.</p>
       <ul class="roles">${ROLES.map(r => {
         const p = pl[r.key], mine = p && p.id === ctx.myId;
         const right = mine ? "<b>You</b>" : p ? esc(p.name) : `<button class="small ghost" data-move="${r.key}">Switch to this</button>`;
         return `<li class="rolecard ${mine ? "mine" : ""}"><div><h3>${r.name}</h3><p class="muted">${r.desc}</p></div>${right}</li>`;
       }).join("")}</ul>
       <div class="row" style="margin-top:12px">
-        <button id="startNow">▶ Start now</button>
         <button class="ghost" id="otherTeam">Choose a different team</button>
       </div>
     </div>
     ${rulesCard(ctx.meta.weeks || DEFAULT_WEEKS, true)}`;
   app.querySelectorAll("[data-move]").forEach(b => b.onclick = () => moveSeat(ctx, b.dataset.move));
   $("#otherTeam").onclick = () => { V.leaving = true; moveSeat(ctx, null); };
-  $("#startNow").onclick = () => { if (confirm("Start now? The computer will run every business that has no player.")) tryStart(ctx.store, ctx.path, ctx.meta, true); };
 }
 
 function chainHTML(role){
@@ -1200,10 +1345,11 @@ window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer
 (function boot(){
   $("#modeTag").textContent = useFirebase ? "Online game" : "Practice only";
   const t = Keep.get("beer-teacher"), s = Keep.get("beer-player");
+  const qc = (new URLSearchParams(location.search).get("code") || "").toUpperCase().slice(0, 4);
+  if (useFirebase && t && !qc) return teacherRun(t);
+  if (useFirebase && s) { try { const o = JSON.parse(s); if (!qc || o.code === qc) return studentRun(o.code, o.id); } catch(e){} }
+  if (useFirebase && qc) return studentJoin(qc);
   if (useFirebase && t) return teacherRun(t);
-  if (useFirebase && s) { try { const o = JSON.parse(s); return studentRun(o.code, o.id); } catch(e){} }
-  const qc = new URLSearchParams(location.search).get("code");
-  if (useFirebase && qc) return studentJoin(qc.toUpperCase().slice(0, 4));
   home();
 })();
 </script>
