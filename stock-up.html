@@ -372,11 +372,12 @@ let DB;
 if (useFirebase) {
   firebase.initializeApp(FIREBASE_CONFIG);
   const fdb = firebase.database();
+  const at = path => path ? fdb.ref(path) : fdb.ref(); // an empty path means the top of the database
   DB = {
-    get: async path => (await fdb.ref(path).once("value")).val(),
-    set: (path, v) => fdb.ref(path).set(v),
-    update: (path, obj) => fdb.ref(path).update(obj),
-    on(path, cb){ const ref = fdb.ref(path); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); }
+    get: async path => (await at(path).once("value")).val(),
+    set: (path, v) => at(path).set(v),
+    update: (path, obj) => at(path).update(obj),
+    on(path, cb){ const ref = at(path); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); }
   };
 } else {
   // Practice mode: shared between tabs on this computer only.
