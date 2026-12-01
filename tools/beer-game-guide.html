@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beer Game – How to Play</title>
+<style>
+  :root{--blue:#1d5bd6;--navy:#0b2f6b;--sky:#eaf1ff;--pale:#cfe0ff;--line:#cfdcf5;--text:#13254a;--muted:#5a6b8c;--good:#1d7f4e;--goodbg:#dcf3e6;--bad:#c0392b;--badbg:#fde3e0;--gold:#e0b100;--goldbg:#fff6d6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--sky);color:var(--text);line-height:1.45;font-size:16px}
+  .wrap{max-width:920px;margin:0 auto;padding:18px 14px 40px}
+  .hero{background:var(--navy);color:#fff;border-radius:22px;padding:28px 22px;text-align:center;position:relative;overflow:hidden}
+  .hero:before{content:"";position:absolute;left:0;right:0;top:0;height:26px;background:repeating-linear-gradient(90deg,var(--blue) 0 30px,#fff 30px 60px);opacity:.95}
+  .hero h1{font-size:44px;margin:22px 0 4px;letter-spacing:.5px}
+  .hero .sub{font-size:20px;opacity:.95;margin:0}
+  .goal{display:inline-block;background:#fff;color:var(--navy);border-radius:14px;padding:12px 18px;margin-top:16px;font-weight:700;font-size:18px}
+  .goal b{color:var(--blue)}
+  h2{font-size:24px;color:var(--navy);margin:0 0 12px;display:flex;align-items:center;gap:10px}
+  h2 .num{background:var(--blue);color:#fff;border-radius:50%;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+  h3{font-size:17px;color:var(--navy);margin:0 0 6px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:16px;box-shadow:0 2px 6px rgba(11,47,107,.05)}
+  .muted{color:var(--muted);font-size:14px}
+  p{margin:8px 0}
+  .tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .tile{background:var(--sky);border-radius:14px;padding:14px;text-align:center}
+  .tile .ic{font-size:36px;line-height:1.1}
+  .tile b{display:block;color:var(--navy);font-size:17px;margin:4px 0 2px}
+  .tile p{margin:0;font-size:14px}
+  .code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;border:2px solid var(--blue);border-radius:8px;padding:2px 8px;color:var(--blue);font-weight:800;letter-spacing:3px}
+  .url{font-weight:700;color:var(--blue);word-break:break-all}
+
+  /* the chain */
+  .chain{display:grid;grid-template-columns:repeat(9,auto);align-items:center;justify-content:center;gap:4px;margin:6px 0 4px}
+  .biz{background:var(--navy);color:#fff;border-radius:14px;padding:10px 8px;text-align:center;min-width:92px}
+  .biz .ic{font-size:32px;line-height:1.1}
+  .biz b{display:block;font-size:14px}
+  .biz.shop{background:#fff;color:var(--navy);border:2px dashed var(--line)}
+  .arr{font-size:22px;color:var(--blue);font-weight:900}
+  .flows{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .flow{flex:1;min-width:220px;border-radius:12px;padding:10px 12px;font-weight:700;text-align:center}
+  .flow.beer{background:var(--goldbg);color:#7a5600}
+  .flow.order{background:#dbe7ff;color:var(--navy)}
+  @media(max-width:700px){
+    .chain{grid-template-columns:1fr;justify-items:center}
+    .arr{transform:rotate(90deg)}
+    .biz{min-width:180px;display:flex;gap:10px;align-items:center;justify-content:center}
+    .biz .ic{font-size:26px}
+    .hero h1{font-size:36px}
+  }
+  .start{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
+  .start div{background:var(--sky);border-radius:14px;padding:12px;text-align:center}
+  .start b{display:block;font-size:28px;color:var(--navy)}
+  .start span{font-size:14px;color:var(--muted)}
+
+  /* a week */
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  .step{background:var(--sky);border-radius:14px;padding:14px}
+  .step .ic{font-size:34px}
+  .step b{display:block;color:var(--navy);font-size:17px;margin:4px 0 2px}
+  .step p{margin:0;font-size:14px}
+  .decision{border:3px solid var(--blue);border-radius:16px;padding:16px;text-align:center;margin-top:14px}
+  .decision .ic{font-size:42px}
+  .decision b{display:block;font-size:20px;color:var(--navy)}
+  .screen{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+  @media(max-width:620px){.screen{grid-template-columns:1fr 1fr}}
+  .screen > div{border:2px solid var(--line);border-radius:12px;padding:10px;text-align:center;font-size:14px}
+  .screen .ic{font-size:28px}
+  .screen b{display:block;color:var(--navy)}
+
+  /* timeline */
+  .timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .tl{position:relative;background:var(--sky);border-radius:14px;padding:12px 10px;text-align:center;font-size:14px}
+  .tl .wk{display:inline-block;background:var(--blue);color:#fff;border-radius:20px;font-weight:800;font-size:13px;padding:2px 10px}
+  .tl .ic{font-size:32px;margin:6px 0 2px}
+  .tl b{display:block;color:var(--navy)}
+  .tl.last{background:var(--goodbg)} .tl.last .wk{background:var(--good)}
+  @media(max-width:620px){.timeline{grid-template-columns:1fr 1fr}}
+  .note{border-radius:14px;padding:12px 14px;margin-top:12px;font-size:15px}
+  .note.blue{background:#dbe7ff;color:var(--navy)}
+  .note.gold{background:var(--goldbg);color:#5c4100}
+  .note.red{background:var(--badbg)}
+
+  /* costs */
+  .costs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:620px){.costs{grid-template-columns:1fr}}
+  .cost{border-radius:16px;padding:16px;text-align:center}
+  .cost.stock{background:var(--sky)}
+  .cost.owed{background:var(--badbg)}
+  .cost .ic{font-size:40px}
+  .cost .price{font-size:34px;font-weight:900;color:var(--navy);margin:4px 0}
+  .cost.owed .price{color:var(--bad)}
+  .cost .ex{font-size:14px;color:var(--muted)}
+  .key{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+  .key div{background:var(--sky);border-radius:12px;padding:8px;text-align:center;font-size:14px}
+  .key svg{display:block;margin:0 auto 4px;width:90px;height:58px;fill:none;stroke:var(--navy);stroke-width:2;stroke-linejoin:round}
+  .key .f{fill:var(--pale)}
+
+  .score{background:var(--navy);color:#fff;border-radius:18px;padding:20px;margin-top:16px;text-align:center}
+  .score .formula{font-size:20px;font-weight:800;margin:8px 0;line-height:2}
+  .score .formula span{background:rgba(255,255,255,.15);border-radius:10px;padding:2px 10px;white-space:nowrap}
+  .traps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .trap{border-radius:14px;padding:14px;border:2px solid var(--line);background:#fff}
+  .trap .ic{font-size:34px}
+  .trap b{display:block;color:var(--navy);font-size:17px}
+  .trap p{margin:4px 0 0;font-size:14px}
+  .trap .fix{margin-top:8px;font-size:14px;color:var(--good);font-weight:600}
+  .rules li{margin:7px 0}
+  .foot{text-align:center;margin-top:22px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HERO -->
+  <div class="hero">
+    <h1>🍺 Beer Game</h1>
+    <p class="sub">Four businesses. One supply chain. One team.<br>Get the orders to the shoppers on time – without piling up stock.</p>
+    <div class="goal">🏆 Goal: your team has the <b>lowest total cost</b> after 20 weeks</div>
+  </div>
+
+  <!-- JOIN -->
+  <div class="card">
+    <h2><span class="num">1</span>Join the game</h2>
+    <div class="tiles">
+      <div class="tile"><div class="ic">📱</div><b>Open</b><p class="url">tools.labwms.trade/tools/beer-game-2.html</p></div>
+      <div class="tile"><div class="ic">🔢</div><b>Type the code</b><p>shown on your lecturer's screen, e.g. <span class="code">ABCD</span></p></div>
+      <div class="tile"><div class="ic">🙋</div><b>Type your name</b><p>Use a name nobody else in class has</p></div>
+      <div class="tile"><div class="ic">🪑</div><b>Pick a seat</b><p>Choose your team and the business you want to run</p></div>
+    </div>
+    <p class="muted">Your name is locked to your phone. Logged out? Type the same code and name on the same phone to get back in. New phone? Ask your lecturer to tap 🔓 next to your name.</p>
+  </div>
+
+  <!-- CHAIN -->
+  <div class="card">
+    <h2><span class="num">2</span>Your team is a supply chain</h2>
+    <div class="chain">
+      <div class="biz"><div class="ic">🏭</div><b>Factory</b></div><div class="arr">→</div>
+      <div class="biz"><div class="ic">🚚</div><b>Distributor</b></div><div class="arr">→</div>
+      <div class="biz"><div class="ic">🏬</div><b>Wholesaler</b></div><div class="arr">→</div>
+      <div class="biz"><div class="ic">🏪</div><b>Retailer</b></div><div class="arr">→</div>
+      <div class="biz shop"><div class="ic">🛒</div><b>Shoppers</b></div>
+    </div>
+    <div class="flows">
+      <div class="flow beer">🍺 Beer flows from the Factory down to the shoppers</div>
+      <div class="flow order">📝 Orders flow from the shoppers back up to the Factory</div>
+    </div>
+    <div class="tiles" style="margin-top:12px">
+      <div class="tile"><div class="ic">🏪</div><b>Retailer</b><p>The shop. Sells beer to shoppers and orders from the Wholesaler.</p></div>
+      <div class="tile"><div class="ic">🏬</div><b>Wholesaler</b><p>Supplies the Retailer. Orders from the Distributor.</p></div>
+      <div class="tile"><div class="ic">🚚</div><b>Distributor</b><p>Supplies the Wholesaler. Orders from the Factory.</p></div>
+      <div class="tile"><div class="ic">🏭</div><b>Factory</b><p>Supplies the Distributor. Brews its own beer – brewing takes 2 weeks.</p></div>
+    </div>
+    <div class="start">
+      <div><b>12 cases</b><span>on every business's shelves at the start</span></div>
+      <div><b>4 cases a week</b><span>already moving down the chain</span></div>
+      <div><b>Only your own</b><span>orders and stock are on your screen</span></div>
+    </div>
+  </div>
+
+  <!-- WEEK -->
+  <div class="card">
+    <h2><span class="num">3</span>Every week</h2>
+    <div class="steps">
+      <div class="step"><div class="ic">👀</div><b>Look</b><p>See the beer that arrived, the new order you got, and what you shipped out.</p></div>
+      <div class="step"><div class="ic">🤔</div><b>Think</b><p>How much is in stock? How much do you still owe? How much is on the way?</p></div>
+      <div class="step"><div class="ic">📝</div><b>Order</b><p>Type one number and press <strong>Send order</strong>.</p></div>
+      <div class="step"><div class="ic">⏳</div><b>Wait</b><p>When all 4 in your team have ordered, the next week starts by itself.</p></div>
+    </div>
+    <div class="decision"><div class="ic">📦</div><b>Your only decision</b>How many cases do you order from the business above you?<br><span class="muted">(The Factory decides how many cases to brew.)</span></div>
+    <h3 style="margin-top:16px">What you see on your screen</h3>
+    <div class="screen">
+      <div><div class="ic">📥</div><b>Beer arrived</b>delivered to you this week</div>
+      <div><div class="ic">📄</div><b>New order</b>what your customer wants</div>
+      <div><div class="ic">📤</div><b>Shipped out</b>what you sent on</div>
+      <div><div class="ic">⏰</div><b>Still owed</b>orders you couldn't fill yet</div>
+      <div><div class="ic">📦</div><b>In stock</b>cases on your shelves</div>
+      <div><div class="ic">🚛</div><b>On the way</b>beer coming to you</div>
+    </div>
+  </div>
+
+  <!-- DELAY -->
+  <div class="card">
+    <h2><span class="num">4</span>Beer takes time to arrive</h2>
+    <p style="margin-top:0">Orders take <b>1 week</b> to reach your supplier. Beer takes <b>2 weeks</b> to reach you. So beer you order arrives about <b>3 weeks later</b>.</p>
+    <div class="timeline">
+      <div class="tl"><span class="wk">Week 1</span><div class="ic">📝</div><b>You order</b>You order 10 cases</div>
+      <div class="tl"><span class="wk">Week 2</span><div class="ic">📬</div><b>Supplier gets it</b>and ships what they can</div>
+      <div class="tl"><span class="wk">Week 3</span><div class="ic">🚛</div><b>On the road</b>Shows in “On the way to you”</div>
+      <div class="tl last"><span class="wk">Week 4</span><div class="ic">📦</div><b>It arrives!</b>On your shelves, ready to ship</div>
+    </div>
+    <div class="note gold">🏭 <b>Factory:</b> beer you brew is ready <b>2 weeks</b> later.</div>
+    <div class="note blue">💡 Before you order, add up <b>in stock + on the way</b>, then take away <b>what you owe</b>. Beer you ordered weeks ago is still coming!</div>
+  </div>
+
+  <!-- COSTS -->
+  <div class="card">
+    <h2><span class="num">5</span>What costs money</h2>
+    <div class="costs">
+      <div class="cost stock"><div class="ic">📦</div><b>Each case in stock</b><div class="price">$1 a week</div><div class="ex">20 cases sitting on your shelves = $20 every week</div></div>
+      <div class="cost owed"><div class="ic">⏰</div><b>Each case you still owe</b><div class="price">$2 a week</div><div class="ex">20 cases you couldn't deliver = $40 every week</div></div>
+    </div>
+    <div class="note red">😟 Running out costs <b>twice as much</b> as keeping stock – but too much stock still adds up fast.</div>
+    <h3 style="margin-top:16px">Reading the pictures</h3>
+    <div class="key">
+      <div><svg viewBox="0 0 100 64"><path d="M2 63h96" stroke="#5a6b8c"/><rect class="f" x="36" y="40" width="28" height="22" rx="2"/></svg>1 crate = 1–10 cases</div>
+      <div><svg viewBox="0 0 100 64"><path d="M2 63h96" stroke="#5a6b8c"/><rect class="f" x="20" y="40" width="28" height="22" rx="2"/><rect class="f" x="52" y="40" width="28" height="22" rx="2"/></svg>2 crates = 11–20</div>
+      <div><svg viewBox="0 0 100 64"><path d="M2 63h96" stroke="#5a6b8c"/><rect class="f" x="36" y="40" width="28" height="22" rx="2"/><rect class="f" x="5" y="40" width="28" height="22" rx="2"/><rect class="f" x="67" y="40" width="28" height="22" rx="2"/></svg>3 crates = 21–40</div>
+      <div><svg viewBox="0 0 100 64"><path d="M2 63h96" stroke="#5a6b8c"/><rect x="36" y="40" width="28" height="22" rx="2" stroke-dasharray="4 3"/></svg>Dashed = cases you owe</div>
+    </div>
+    <p class="muted">4 crates = 41–80 cases, 5 crates = more than 80. The exact number is always shown under the picture.</p>
+  </div>
+
+  <!-- SCORE -->
+  <div class="score">
+    <h2 style="color:#fff;justify-content:center;margin:0">🏁 How your team wins</h2>
+    <div class="formula"><span>Team cost</span> = <span>🏭</span> + <span>🚚</span> + <span>🏬</span> + <span>🏪</span> costs over 20 weeks</div>
+    <p style="margin:6px 0 0">The team with the <b>lowest</b> team cost wins. There's also a ranking for the best player in each business,<br>
+    and your score card shows how you did against a team of computer players.</p>
+  </div>
+
+  <!-- TRAPS -->
+  <div class="card">
+    <h2>⚠️ 3 traps to avoid</h2>
+    <div class="traps">
+      <div class="trap"><div class="ic">😱</div><b>Panic ordering</b><p>You're short, so you order a huge amount… then it all arrives at once.</p><div class="fix">✔ Remember beer is already on the way. Give it time.</div></div>
+      <div class="trap"><div class="ic">🙈</div><b>Forgetting the delay</b><p>You only look at this week's stock and ignore what's coming.</p><div class="fix">✔ Count stock + on the way − owed before you order.</div></div>
+      <div class="trap"><div class="ic">🎢</div><b>Copying every jump</b><p>Your order goes up, so you order even more from your supplier, and so on up the chain.</p><div class="fix">✔ Order steadily. Don't react to every change.</div></div>
+    </div>
+  </div>
+
+  <!-- RULES -->
+  <div class="card">
+    <h2>📋 Good to know</h2>
+    <ul class="rules">
+      <li>🤫 Each business only sees its own numbers – just like a real supply chain. Your lecturer will tell you if teammates may talk.</li>
+      <li>🔢 Orders are whole numbers from 0 to 999. Once you press Send, you can't change it.</li>
+      <li>⏱️ If there's a time limit and you don't order in time, the computer orders for you that week.</li>
+      <li>🤖 Teammate away? Tap <b>Let the computer play for them</b>. Back again? Tap <b>Take back control</b>.</li>
+      <li>📈 After week 20, you'll see a chart of everyone's orders. Look for the <b>bullwhip effect</b>!</li>
+      <li>⬇️ Download your team's results at the end if you need them – games aren't kept afterwards.</li>
+    </ul>
+  </div>
+
+  <p class="foot">🍺 Beer Game · a game about supply chains and the bullwhip effect · Good luck, team!</p>
+</div>
+</body>
+</html>
