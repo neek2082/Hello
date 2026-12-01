@@ -14,10 +14,12 @@
    - Students type the code and their name, then pick a team and a business. No accounts.
    - Each team plays at its own pace. A week moves on by itself once all 4 players have ordered.
 
-  ONE-TIME FIREBASE SETUP (project "beer-game-data"):
-   In the Firebase console, open Build > Realtime Database > Rules. Keep the rules that are already there
-   (the older sign-in Beer Game uses them) and add this line inside "rules", then click Publish:
-        "games": { ".read": true, ".write": true },
+  ONE-TIME FIREBASE SETUP (project "beer-game-data") – see beer-game-2-rules.txt for the full steps:
+   1. Rules: keep the rules that are already there (the older sign-in Beer Game uses them) and add the
+      "lecturerPin", "vault" and "games" parts from beer-game-2-rules.txt. Click Publish.
+   2. Data: add "lecturerPin" at the top with your PIN as the value (at least 6 characters, include a letter).
+  Only someone who knows the lecturer PIN can create or delete games. The database checks the PIN itself,
+  so it isn't in this page. Games are deleted automatically 3 days after they were made.
   Without Firebase, only "Practice alone" works.
 -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -388,7 +390,7 @@ if (useFirebase) {
   Online = {
     get: async p => (await fdb.ref(p).once("value")).val(),
     set: (p, v) => fdb.ref(p).set(v),
-    update: (p, o) => fdb.ref(p).update(o),
+    update: (p, o) => (p ? fdb.ref(p) : fdb.ref()).update(o),
     on(p, cb){ const ref = fdb.ref(p); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); },
     // Change something safely when two phones might change it at the same moment. fn returns undefined to cancel.
     tx: (p, fn) => fdb.ref(p).transaction(fn).then(r => r.committed)
@@ -545,7 +547,7 @@ function home(){
   Keep.del("beer-teacher"); Keep.del("beer-player");
   app.innerHTML = `
     <div class="card center">
-      <h2 style="font-size:22px">Keep the beer flowing!</h2>
+      <h2 style="font-size:22px">Welcome to the Beer Game</h2>
       <p class="muted">Four businesses pass beer down a chain: a factory brews it, a distributor and a wholesaler move it, and a shop sells it.
       Each player runs one business and only sees their own orders. Can your team keep the shelves full without piling up stock?</p>
     </div>
@@ -566,12 +568,40 @@ function home(){
   $("#practiceBtn").onclick = () => startPractice($("#practiceRole").value);
 }
 
+/* ---------- Lecturer PIN ---------- */
+// Only someone who knows the lecturer PIN can create or delete games. The database checks the PIN itself
+// (it can only be read by someone who already knows it), so it can't be found by looking at this page.
+const KEEP_GAMES_DAYS = 3;
+const pinOk = pin => /^[A-Za-z0-9_-]{6,40}$/.test(pin);
+const PinStore = {
+  get(){ let v = ""; try { v = sessionStorage.getItem("beer-pin") || ""; } catch(e){} return v || Keep.get("beer-pin") || ""; },
+  set(pin, remember){ try { sessionStorage.setItem("beer-pin", pin); } catch(e){} if (remember) Keep.set("beer-pin", pin); else Keep.del("beer-pin"); },
+  forget(){ try { sessionStorage.removeItem("beer-pin"); } catch(e){} Keep.del("beer-pin"); }
+};
+// The list of games made with this PIN can only be opened with the right PIN, so opening it checks the PIN.
+async function checkPin(pin){
+  if (!pinOk(pin)) return false;
+  try { await Online.get("vault/" + pin + "/games"); return true; } catch(e){ return false; }
+}
+// Delete games made more than a few days ago, so nothing piles up in the database.
+async function cleanUpOldGames(pin){
+  try {
+    const list = (await Online.get("vault/" + pin + "/games")) || {}, cutoff = Date.now() - KEEP_GAMES_DAYS * 864e5, upd = {};
+    Object.keys(list).forEach(c => { if (!(list[c] > cutoff)) { upd["games/" + c] = null; upd["vault/" + pin + "/games/" + c] = null; } });
+    if (Object.keys(upd).length) await Online.update("", upd);
+  } catch(e){ /* clean-up can wait until next time */ }
+}
+
 /* ---------- Lecturer ---------- */
 function teacherSetup(){
   reset(); status("");
   app.innerHTML = `
     <div class="card">
       <h2>Start a new game</h2>
+      <label for="pin">Lecturer PIN</label>
+      <input type="password" id="pin" maxlength="40" autocomplete="off" value="${esc(PinStore.get())}">
+      <label class="row" style="font-weight:500;font-size:14px;margin-top:8px"><input type="checkbox" id="rememberPin" style="width:20px;height:20px" ${Keep.get("beer-pin") ? "checked" : ""}>
+        Remember the PIN on this computer (don't tick this on a shared computer)</label>
       <label for="teams">How many teams? (4 students in each)</label>
       <input type="number" id="teams" value="5" min="1" max="${MAX_TEAMS}" inputmode="numeric">
       <label for="weeks">How many weeks?</label>
@@ -605,11 +635,19 @@ function teacherSetup(){
   $("#create").onclick = async () => {
     $("#create").disabled = true;
     try {
+      const pin = $("#pin").value.trim();
+      if (!pinOk(pin) || !(await checkPin(pin))) {
+        status("That lecturer PIN isn't right. Only lecturers can start a game.", "red");
+        $("#create").disabled = false; return;
+      }
+      PinStore.set(pin, $("#rememberPin").checked);
       const teams = Math.max(1, Math.min(MAX_TEAMS, parseInt($("#teams").value) || 5));
       const weeks = Math.max(10, Math.min(30, parseInt($("#weeks").value) || DEFAULT_WEEKS));
       let code = makeCode();
       for (let i = 0; i < 5 && await Online.get("games/" + code + "/meta"); i++) code = makeCode();
-      await Online.set("games/" + code, {meta: {created: Date.now(), teams, weeks, limit}});
+      const now = Date.now();
+      await Online.update("", {["vault/" + pin + "/games/" + code]: now, ["games/" + code]: {meta: {created: now, teams, weeks, limit}}});
+      cleanUpOldGames(pin);
       status("");
       Keep.set("beer-teacher", code); teacherRun(code);
     } catch (err) {
@@ -676,7 +714,7 @@ function teacherRender(code, g){
       <div class="scroll">${rankingTable(list, "")}</div><h3>Best player in each business</h3><div class="scroll">${bestByRoleTable(list)}</div></div>` : ""}
     <div class="card">
       <h2>Download results</h2>
-      <p class="muted">Games aren't kept for later, so download what you need before you delete the game. The files open in Google Sheets or Excel.</p>
+      <p class="muted">Games aren't kept for later: they're deleted automatically ${KEEP_GAMES_DAYS} days after they were made. Download what you need first. The files open in Google Sheets or Excel.</p>
       <div class="row">
         <button class="ghost small" id="dlSummary" ${seated ? "" : "disabled"}>⬇ One row per team (CSV)</button>
         <button class="ghost small" id="dlWeekly" ${playing + done ? "" : "disabled"}>⬇ Week by week, all teams (CSV)</button>
@@ -697,9 +735,15 @@ function teacherRender(code, g){
   $("#dlWeekly").onclick = () => downloadFile(`beer-game-${code}-weekly-${today()}.csv`,
     toCsv(weeklyRows(keys.filter(k => teams[k] && teams[k].history).map(k => ({label: "Team " + k.slice(1), t: teams[k]})))));
   $("#delGame").onclick = async () => {
+    let pin = PinStore.get();
+    if (!pin) { pin = (prompt("Type the lecturer PIN to delete this game:") || "").trim(); if (!pin) return; }
     if (!confirm("Delete this game? Every team, seat and result is removed and the code stops working. Download the results first if you need them. This can't be undone.")) return;
-    stopListening();
-    await Online.set("games/" + code, null);
+    try {
+      await Online.update("", {["games/" + code]: null, ["vault/" + pin + "/games/" + code]: null});
+    } catch (err) {
+      PinStore.forget();
+      return status("Couldn't delete the game. The lecturer PIN may be wrong – press Delete again to type it.", "red");
+    }
     home(); status("The game was deleted.");
   };
   app.querySelectorAll("[data-start]").forEach(b => b.onclick = () => {
