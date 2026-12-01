@@ -8,15 +8,12 @@
   STOCK UP! – a classroom game about inventory management.
   Every student runs a shop. Up to 6 shops sell the same product and compete for customers.
 
-  HOW TO PLAY ON STUDENTS' PHONES (one-time setup, about 10 minutes):
-   1. Go to https://console.firebase.google.com and create a free project.
-   2. In the project, open "Build > Realtime Database" and click "Create database".
-      Choose a location (for example asia-southeast1) and start in "test mode".
-   3. In "Rules", paste this and click Publish:
-        { "rules": { "games": { ".read": true, ".write": true } } }
-   4. Open Project settings (gear icon) > "Your apps" > the </> (web) button, register an app,
-      and copy the firebaseConfig values into FIREBASE_CONFIG below.
-  Without these settings, the game runs in "Practice mode": it only works in browser tabs on ONE computer.
+  FIREBASE (project "stock-up-game"), one-time setup – full steps in stock-up-rules.txt:
+   1. Data tab: add "lecturerPin" at the top with your PIN as the value (at least 6 characters, include a letter).
+   2. Rules tab: replace everything with the rules in stock-up-rules.txt and click Publish.
+  Only someone who knows the lecturer PIN can create or delete games. The database checks the PIN itself,
+  so it isn't in this page. Games are deleted automatically 3 days after they were made.
+  Without Firebase settings below, the game runs in "Practice mode": it only works in browser tabs on ONE computer.
 -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -255,6 +252,9 @@
 <script>
 /* ======================= SETTINGS ======================= */
 // Paste your Firebase settings here (see the note at the top of this file).
+// The lecturer PIN is NOT in this page: it is kept in the Firebase database (see the note at the top).
+const KEEP_GAMES_DAYS = 3; // games are deleted automatically this many days after they were made
+
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyC91BtJTdQGk4lOLYs-IcmGHcsOwBdCxIk",
   authDomain: "stock-up-game.firebaseapp.com",
@@ -628,7 +628,62 @@ function home(){
       <b>Practice mode.</b> The game only works in browser tabs on this computer. Open one tab as the teacher and others as students to try it.
       To play on students' phones, add your Firebase settings (instructions at the top of the file).</div>`}`;
   $("#goStudent").onclick = studentJoin;
-  $("#goTeacher").onclick = teacherSetup;
+  $("#goTeacher").onclick = () => askPin(teacherSetup);
+}
+
+/* ---------- Lecturer PIN ---------- */
+// The PIN is kept in the database where nobody can read it. The database only lets someone open
+// vault/<PIN> if <PIN> is the right one, so trying to open it checks the PIN.
+const pinValid = pin => /^[A-Za-z0-9_-]{6,40}$/.test(pin);
+const PinStore = {
+  get(){ let v = ""; try { v = sessionStorage.getItem("stockup-pin2") || localStorage.getItem("stockup-pin2") || ""; } catch(e){} return v; },
+  set(pin, remember){ try { sessionStorage.setItem("stockup-pin2", pin); if (remember) localStorage.setItem("stockup-pin2", pin); else localStorage.removeItem("stockup-pin2"); } catch(e){} },
+  remembered(){ try { return !!localStorage.getItem("stockup-pin2"); } catch(e){ return false; } },
+  forget(){ try { sessionStorage.removeItem("stockup-pin2"); localStorage.removeItem("stockup-pin2"); } catch(e){} }
+};
+async function checkPin(pin){
+  if (!pinValid(pin)) return false;
+  try { await DB.get("vault/" + pin + "/games"); return true; } catch(e){ return false; }
+}
+// Delete games made more than a few days ago, so nothing piles up in the database.
+async function cleanUpOldGames(pin){
+  try {
+    const list = (await DB.get("vault/" + pin + "/games")) || {}, cutoff = Date.now() - KEEP_GAMES_DAYS * 864e5, upd = {};
+    Object.keys(list).forEach(c => { if (!(list[c] > cutoff)) { upd["games/" + c] = null; upd["vault/" + pin + "/games/" + c] = null; } });
+    if (Object.keys(upd).length) await DB.update("", upd);
+  } catch(e){ /* clean-up can wait until next time */ }
+}
+async function askPin(next){
+  if (!useFirebase) return next(); // practice mode on one computer: no PIN needed
+  const saved = PinStore.get();
+  if (saved && await checkPin(saved)) return next();
+  if (saved) PinStore.forget(); // the PIN was changed in the database
+  app.className = "";
+  app.innerHTML = `
+    <div class="card">
+      <h2>🔒 Lecturer PIN</h2>
+      <p class="muted">The lecturer screen is for the lecturer only. Students: go back and tap <b>Join a game</b>.</p>
+      <label for="pin">PIN</label>
+      <input type="password" id="pin" autocomplete="off" maxlength="40" style="font-size:22px;letter-spacing:4px;text-align:center">
+      <label class="toggle"><input type="checkbox" id="rememberPin"> Remember the PIN on this computer (don't tick this on a shared computer)</label>
+      <div id="pinErr" class="notice red hidden">That PIN isn't right. Only lecturers can start or open a game.</div>
+      <div style="height:10px"></div>
+      <button class="big" id="pinGo">Continue</button>
+    </div>
+    <button class="ghost" id="back">← Back</button>`;
+  const go = async () => {
+    const pin = $("#pin").value.trim();
+    $("#pinGo").disabled = true;
+    const ok = await checkPin(pin);
+    if (!$("#pinGo")) return;
+    $("#pinGo").disabled = false;
+    if (ok) { PinStore.set(pin, $("#rememberPin").checked); next(); }
+    else { $("#pinErr").classList.remove("hidden"); $("#pin").value = ""; $("#pin").focus(); }
+  };
+  $("#pinGo").onclick = go;
+  $("#pin").onkeydown = e => { if (e.key === "Enter") go(); };
+  $("#back").onclick = home;
+  $("#pin").focus();
 }
 
 /* ---------- Teacher ---------- */
@@ -670,7 +725,19 @@ function teacherSetup(){
     const weeks = Math.max(3, Math.min(15, parseInt($("#weeks").value) || 8));
     let code = makeCode();
     for (let i = 0; i < 5 && await DB.get("games/" + code + "/meta"); i++) code = makeCode();
-    await DB.set("games/" + code, {meta: {week: 0, phase: "lobby", maxWeeks: weeks, timeLimit: limit, created: Date.now()}});
+    const now = Date.now(), meta = {week: 0, phase: "lobby", maxWeeks: weeks, timeLimit: limit, created: now};
+    try {
+      if (useFirebase) {
+        const pin = PinStore.get();
+        // The game and its entry in the PIN's list are saved together – the database refuses a game without it.
+        await DB.update("", {["vault/" + pin + "/games/" + code]: now, ["games/" + code]: {meta}});
+        cleanUpOldGames(pin);
+      } else await DB.set("games/" + code, {meta});
+    } catch (err) {
+      PinStore.forget();
+      app.insertAdjacentHTML("afterbegin", `<div class="notice red">Couldn't create the game – the lecturer PIN may have changed. Please go back and type it again.</div>`);
+      return;
+    }
     Keep.setItem("stockup-teacher", code);
     teacherRun(code);
   };
@@ -853,9 +920,21 @@ function teacherRender(code, g){
       ${!anyPlayed ? `<p class="muted">Rankings appear after a group finishes week 1.</p>` : (tView.tab === "class" ? classTable(rk.rows) : tView.tab === "race" ? raceHTML(g, markets) : productTables(rk.byProd, markets, g))}
     </div>
     <div class="row"><button class="ghost small" id="quit">Leave this game</button>
+    ${useFirebase ? `<button class="ghost small" id="lockPin" title="Asks for the PIN again on this device – use this on a shared computer">🔒 Lock (ask for PIN again)</button>` : ""}
+    <button class="ghost small" id="delGame" style="color:var(--bad);border-color:var(--bad)">Delete this game</button>
     ${m.phase === "ended" ? `<button class="small" id="again">Start a new game</button>` : ""}</div>`;
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tView.tab = b.dataset.tab; teacherRender(code, g); });
   $("#quit").onclick = home;
+  if ($("#lockPin")) $("#lockPin").onclick = () => { PinStore.forget(); home(); };
+  $("#delGame").onclick = async () => {
+    if (!confirm("Delete this game? Every shop and result is removed and the code stops working. This can't be undone.")) return;
+    stopListening();
+    try {
+      if (useFirebase) await DB.update("", {["games/" + code]: null, ["vault/" + PinStore.get() + "/games/" + code]: null});
+      else await DB.set("games/" + code, null);
+      home();
+    } catch (err) { alert("Couldn't delete the game: " + err.message); teacherRun(code); }
+  };
   if ($("#again")) $("#again").onclick = teacherSetup;
   if (tView.tab === "race" && anyPlayed) raceWire(code, g);
   tickClocks();
@@ -1586,7 +1665,7 @@ function howToPlay(open){
   
   const t = Keep.getItem("stockup-teacher");
   const s = Keep.getItem("stockup-player");
-  if (t) return teacherRun(t);
+  if (t) return askPin(() => teacherRun(t));
   if (s) { try { const o = JSON.parse(s); return studentRun(o.code, o.id); } catch(e){} }
   const qc = new URLSearchParams(location.search).get("code");
   if (qc) return studentJoin(qc.toUpperCase().slice(0, 4));
