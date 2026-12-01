@@ -641,9 +641,11 @@ const PinStore = {
   remembered(){ try { return !!localStorage.getItem("stockup-pin2"); } catch(e){ return false; } },
   forget(){ try { sessionStorage.removeItem("stockup-pin2"); localStorage.removeItem("stockup-pin2"); } catch(e){} }
 };
+// Checks the PIN by saving "last used" under vault/<PIN>. The database only allows this for the right PIN,
+// so this works even if reading has been opened up by mistake.
 async function checkPin(pin){
   if (!pinValid(pin)) return false;
-  try { await DB.get("vault/" + pin + "/games"); return true; } catch(e){ return false; }
+  try { await DB.set("vault/" + pin + "/lastUsed", Date.now()); return true; } catch(e){ return false; }
 }
 // Delete games made more than a few days ago, so nothing piles up in the database.
 async function cleanUpOldGames(pin){
@@ -735,7 +737,8 @@ function teacherSetup(){
       } else await DB.set("games/" + code, {meta});
     } catch (err) {
       PinStore.forget();
-      app.insertAdjacentHTML("afterbegin", `<div class="notice red">Couldn't create the game – the lecturer PIN may have changed. Please go back and type it again.</div>`);
+      app.insertAdjacentHTML("afterbegin", `<div class="notice red">Couldn't create the game. The database said: <b>${esc(err && err.message || err)}</b><br>
+        Check that the PIN you typed matches <b>lecturerPin</b> in Firebase exactly, and that the rules from stock-up-rules.txt are published. Then go back and type the PIN again.</div>`);
       return;
     }
     Keep.setItem("stockup-teacher", code);
