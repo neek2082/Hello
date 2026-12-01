@@ -37,7 +37,7 @@
   button.small{padding:6px 10px;font-size:14px}
   button:disabled{opacity:.45;cursor:not-allowed}
   button.big{width:100%;font-size:18px;padding:16px}
-  input[type=text],input[type=number]{font:inherit;padding:12px;border:2px solid var(--line);border-radius:10px;width:100%;color:var(--text)}
+  input[type=text],input[type=number],input[type=password]{font:inherit;padding:12px;border:2px solid var(--line);border-radius:10px;width:100%;color:var(--text)}
   input:focus{outline:none;border-color:var(--blue)}
   label{font-weight:600;display:block;margin:8px 0 4px}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -628,7 +628,7 @@ function home(){
       <b>Practice mode.</b> The game only works in browser tabs on this computer. Open one tab as the teacher and others as students to try it.
       To play on students' phones, add your Firebase settings (instructions at the top of the file).</div>`}`;
   $("#goStudent").onclick = studentJoin;
-  $("#goTeacher").onclick = () => askPin(teacherSetup);
+  $("#goTeacher").onclick = teacherSetup;
 }
 
 /* ---------- Lecturer PIN ---------- */
@@ -655,45 +655,16 @@ async function cleanUpOldGames(pin){
     if (Object.keys(upd).length) await DB.update("", upd);
   } catch(e){ /* clean-up can wait until next time */ }
 }
-async function askPin(next){
-  if (!useFirebase) return next(); // practice mode on one computer: no PIN needed
-  const saved = PinStore.get();
-  if (saved && await checkPin(saved)) return next();
-  if (saved) PinStore.forget(); // the PIN was changed in the database
-  app.className = "";
-  app.innerHTML = `
-    <div class="card">
-      <h2>🔒 Lecturer PIN</h2>
-      <p class="muted">The lecturer screen is for the lecturer only. Students: go back and tap <b>Join a game</b>.</p>
-      <label for="pin">PIN</label>
-      <input type="password" id="pin" autocomplete="off" maxlength="40" style="font-size:22px;letter-spacing:4px;text-align:center">
-      <label class="toggle"><input type="checkbox" id="rememberPin"> Remember the PIN on this computer (don't tick this on a shared computer)</label>
-      <div id="pinErr" class="notice red hidden">That PIN isn't right. Only lecturers can start or open a game.</div>
-      <div style="height:10px"></div>
-      <button class="big" id="pinGo">Continue</button>
-    </div>
-    <button class="ghost" id="back">← Back</button>`;
-  const go = async () => {
-    const pin = $("#pin").value.trim();
-    $("#pinGo").disabled = true;
-    const ok = await checkPin(pin);
-    if (!$("#pinGo")) return;
-    $("#pinGo").disabled = false;
-    if (ok) { PinStore.set(pin, $("#rememberPin").checked); next(); }
-    else { $("#pinErr").classList.remove("hidden"); $("#pin").value = ""; $("#pin").focus(); }
-  };
-  $("#pinGo").onclick = go;
-  $("#pin").onkeydown = e => { if (e.key === "Enter") go(); };
-  $("#back").onclick = home;
-  $("#pin").focus();
-}
-
 /* ---------- Teacher ---------- */
 function teacherSetup(){
   app.className = "";
   app.innerHTML = `
+    <div id="setupErr" class="notice red hidden"></div>
     <div class="card">
       <h2>Start a new game</h2>
+      ${useFirebase ? `<label for="pin">Lecturer PIN</label>
+      <input type="password" id="pin" autocomplete="off" maxlength="40" value="${esc(PinStore.get())}">
+      <label class="toggle"><input type="checkbox" id="rememberPin" ${PinStore.remembered() ? "checked" : ""}> Remember the PIN on this computer (don't tick this on a shared computer)</label>` : ""}
       <label for="weeks">How many weeks (rounds)?</label>
       <input type="number" id="weeks" value="8" min="3" max="15">
       <label>Time limit for each week</label>
@@ -714,7 +685,22 @@ function teacherSetup(){
     </div>
     <button class="ghost" id="back">← Back</button>`;
   $("#back").onclick = home;
+  const showErr = msg => { const e = $("#setupErr"); e.innerHTML = msg; e.classList.toggle("hidden", !msg); if (msg) window.scrollTo(0, 0); };
+  // Check the PIN typed on this screen (online games only)
+  const pinFromScreen = async () => {
+    if (!useFirebase) return true;
+    const pin = $("#pin").value.trim();
+    if (!(await checkPin(pin))) {
+      PinStore.forget();
+      showErr("That lecturer PIN isn't right. Only lecturers can start or open a game.<br><small>It must match <b>lecturerPin</b> in Firebase exactly: at least 6 letters or numbers (- and _ allowed), no spaces.</small>");
+      return false;
+    }
+    PinStore.set(pin, $("#rememberPin").checked);
+    showErr("");
+    return true;
+  };
   $("#reopenBtn").onclick = async () => {
+    if (!(await pinFromScreen())) return;
     const code = $("#reopen").value.trim().toUpperCase();
     const meta = code.length === 4 ? await DB.get("games/" + code + "/meta") : null;
     if (!meta) { $("#reErr").textContent = "We couldn't find a game with that code."; $("#reErr").classList.remove("hidden"); return; }
@@ -724,6 +710,10 @@ function teacherSetup(){
   let limit = 180;
   app.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { limit = +b.dataset.limit; app.querySelectorAll("[data-limit]").forEach(x => x.classList.toggle("on", x === b)); });
   $("#create").onclick = async () => {
+    $("#create").disabled = true;
+    const ok = await pinFromScreen();
+    if ($("#create")) $("#create").disabled = false;
+    if (!ok) return;
     const weeks = Math.max(3, Math.min(15, parseInt($("#weeks").value) || 8));
     let code = makeCode();
     for (let i = 0; i < 5 && await DB.get("games/" + code + "/meta"); i++) code = makeCode();
@@ -736,9 +726,8 @@ function teacherSetup(){
         cleanUpOldGames(pin);
       } else await DB.set("games/" + code, {meta});
     } catch (err) {
-      PinStore.forget();
-      app.insertAdjacentHTML("afterbegin", `<div class="notice red">Couldn't create the game. The database said: <b>${esc(err && err.message || err)}</b><br>
-        Check that the PIN you typed matches <b>lecturerPin</b> in Firebase exactly, and that the rules from stock-up-rules.txt are published. Then go back and type the PIN again.</div>`);
+      showErr(`Couldn't create the game. The database said: <b>${esc(err && err.message || err)}</b><br>
+        <small>Please send a screenshot of this message to get it fixed.</small>`);
       return;
     }
     Keep.setItem("stockup-teacher", code);
@@ -1668,7 +1657,7 @@ function howToPlay(open){
   
   const t = Keep.getItem("stockup-teacher");
   const s = Keep.getItem("stockup-player");
-  if (t) return askPin(() => teacherRun(t));
+  if (t) return teacherRun(t);
   if (s) { try { const o = JSON.parse(s); return studentRun(o.code, o.id); } catch(e){} }
   const qc = new URLSearchParams(location.search).get("code");
   if (qc) return studentJoin(qc.toUpperCase().slice(0, 4));
