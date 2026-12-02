@@ -160,6 +160,10 @@
   .typeRow button { background: #42a5f5; color: #fff; font-weight: 600; padding: 0 18px; }
   .scanBottom .link { color: #bcd4f0; display: block; margin: 0 auto 8px; }
   .scanBottom .secondary { background: #fff; }
+  .zoomRow { display: none; justify-content: center; align-items: center; gap: 8px; margin: 0 0 10px; color: #bcd4f0; font-size: 0.9rem; }
+  .zoomRow.show { display: flex; }
+  .zoomRow button { background: #1e3a5f; color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 10px; }
+  .zoomRow button.on { background: #42a5f5; }
   #seen { text-align: center; font-size: 0.9rem; color: #bcd4f0; margin: 0 0 10px; font-family: ui-monospace, monospace; word-break: break-all; }
 
   /* Pop-ups */
@@ -307,6 +311,7 @@
     <div id="camMsg"></div>
   </div>
   <div class="scanBottom">
+    <div class="zoomRow" id="zoomRow">Zoom:</div>
     <div id="seen">Camera sees: nothing yet</div>
     <div class="typeRow" id="typeRow">
       <input id="typeBox" type="text" autocomplete="off" autocapitalize="characters" placeholder="Type the code">
@@ -553,7 +558,7 @@ function message(kind, icon, title, sub, buttons) {
 /* =====================================================================
    CAMERA SCANNER
    ===================================================================== */
-var scan = { stream: null, detector: null, timer: null, onCode: null, votes: {}, busy: false };
+var scan = { stream: null, detector: null, timer: null, onCode: null, votes: {}, busy: false, track: null, frame: 0, canvas: null };
 
 function openScanner(title, hint, onCode) {
   scan.onCode = onCode;
@@ -593,12 +598,13 @@ function startCamera() {
     var formats = wanted.filter(function (f) { return supported.indexOf(f) !== -1; });
     scan.detector = new BarcodeDetector(formats.length ? { formats: formats } : undefined);
     return navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false
     });
   }).then(function (stream) {
     if (!$("scanner").classList.contains("show")) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
     scan.stream = stream;
+    setUpCamera(stream);
     var v = $("video");
     v.srcObject = stream;
     v.play();
@@ -608,10 +614,54 @@ function startCamera() {
   });
 }
 
+// Keep the camera focusing, and offer zoom buttons when the phone allows it.
+// Phones can't focus on things very close, so zooming in from about 20 cm works better.
+function setUpCamera(stream) {
+  var track = stream.getVideoTracks()[0];
+  scan.track = track;
+  var caps = {};
+  try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+  var adv = [];
+  if (caps.focusMode && caps.focusMode.indexOf("continuous") !== -1) adv.push({ focusMode: "continuous" });
+  if (adv.length) track.applyConstraints({ advanced: adv }).catch(function () {});
+  var row = $("zoomRow");
+  row.innerHTML = "Zoom:";
+  if (!caps.zoom || !(caps.zoom.max > 1)) return;
+  var levels = [1, 2, 3, 4].filter(function (z) { return z >= (caps.zoom.min || 1) && z <= caps.zoom.max; });
+  levels.forEach(function (z) {
+    var b = document.createElement("button");
+    b.textContent = z + "×";
+    b.onclick = function () { setZoom(z); };
+    row.appendChild(b);
+  });
+  row.classList.add("show");
+  setZoom(Math.min(2, caps.zoom.max));
+}
+function setZoom(z) {
+  if (!scan.track) return;
+  scan.track.applyConstraints({ advanced: [{ zoom: z }] }).catch(function () {});
+  Array.prototype.forEach.call($("zoomRow").querySelectorAll("button"), function (b) {
+    b.classList.toggle("on", b.textContent === z + "×");
+  });
+}
+// The middle of the picture, made twice as big, so small barcodes are easier to read
+function middleOf(v) {
+  var w = v.videoWidth, h = v.videoHeight;
+  if (!w || !h) return v;
+  var cw = Math.round(w * 0.8), ch = Math.round(h * 0.4);
+  var c = scan.canvas || (scan.canvas = document.createElement("canvas"));
+  c.width = cw * 2; c.height = ch * 2;
+  var g = c.getContext("2d");
+  g.imageSmoothingEnabled = true;
+  g.drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, c.width, c.height);
+  return c;
+}
+
 function stopCamera() {
   clearTimeout(scan.timer);
   if (scan.stream) scan.stream.getTracks().forEach(function (t) { t.stop(); });
-  scan.stream = null;
+  scan.stream = null; scan.track = null;
+  $("zoomRow").classList.remove("show");
   $("video").srcObject = null;
 }
 
@@ -619,7 +669,9 @@ function loop() {
   if (!scan.stream) return;
   var v = $("video");
   if (v.readyState >= 2 && !scan.busy) {
-    scan.detector.detect(v).then(function (codes) {
+    scan.frame++;
+    var source = (scan.frame % 2) ? v : middleOf(v);
+    scan.detector.detect(source).then(function (codes) {
       for (var i = 0; i < codes.length; i++) {
         var text = clean(codes[i].rawValue);
         if (!text) continue;
@@ -737,7 +789,7 @@ function showPutawayTask(line) {
   $("paLater").onclick = closeSheet;
   $("paScan").onclick = function () {
     closeSheet();
-    openScanner("Put away to " + line.shelf, "Scan the label on the shelf", function (code) { handleShelfScan(line, code); });
+    openScanner("Put away to " + line.shelf, "Scan the label on the shelf. Hold the phone about 20 cm away and zoom in if the bars look blurry.", function (code) { handleShelfScan(line, code); });
   };
 }
 
