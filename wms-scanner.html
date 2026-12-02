@@ -433,7 +433,23 @@ function findProduct(code) {
   for (var k in PRODUCTS) if (sameCode(k, code)) return k;
   return null;
 }
-function isShelf(code) { return !!SHELVES[clean(code)]; }
+// Turn a scanned shelf label into the "A-5-2" form.
+// Accepts A-5-2, A-05-02, A 5 2, A0502, A052 and lowercase.
+function shelfOf(code) {
+  var s = clean(code), m, bay, level;
+  m = s.match(/^([A-Z])[^A-Z0-9]*(\d{1,2})[^A-Z0-9]+(\d{1,2})$/);
+  if (m) { bay = m[2]; level = m[3]; }
+  else {
+    m = s.match(/^([A-Z])(\d{2,4})$/);
+    if (!m) return null;
+    var d = m[2];
+    bay = d.length === 4 ? d.slice(0, 2) : d.length === 3 ? d.slice(0, 2) : d.slice(0, 1);
+    level = d.slice(bay.length);
+  }
+  var name = m[1] + "-" + parseInt(bay, 10) + "-" + parseInt(level, 10);
+  return SHELVES[name] ? name : null;
+}
+function isShelf(code) { return !!shelfOf(code); }
 
 var audioCtx = null;
 function beep(good) {
@@ -624,7 +640,7 @@ function startReceive() {
 function handleProductScan(code) {
   if (isShelf(code)) {
     beep(false);
-    message("bad", "🏷️", "That's a shelf label", "To receive, scan the barcode on the <b>product</b>.",
+    message("bad", "🏷️", "That's a shelf label", "The camera read <b>" + esc(code) + "</b>.<br>To receive, scan the barcode on the <b>product</b>.",
       [{ label: "Scan again", action: startReceive }, { label: "Back", style: "secondary" }]);
     return;
   }
@@ -712,14 +728,15 @@ function showPutawayTask(line) {
 function handleShelfScan(line, code) {
   if (!isShelf(code)) {
     beep(false);
-    message("bad", "📦", "That's not a shelf label", "Scan the label on the <b>shelf</b>, not the product.",
+    message("bad", "📦", "That's not a shelf label", "The camera read <b>" + esc(code) + "</b>.<br>Scan the label on the <b>shelf</b>, not the product. If it still won't work, tap <b>Type the code instead</b> and type " + line.shelf + ".",
       [{ label: "Scan again", action: function () { showPutawayTask(line); } }, { label: "Back", style: "secondary" }]);
     return;
   }
-  if (clean(code) !== line.shelf) {
+  var shelf = shelfOf(code);
+  if (shelf !== line.shelf) {
     beep(false);
-    addWrong("Line " + line.line + " (" + line.name + "): scanned shelf " + clean(code) + ", but the right shelf was " + line.shelf + ".");
-    message("bad", "❌", "Wrong shelf", "You scanned <b>" + esc(clean(code)) + "</b>.<br>This item goes to <b>" + line.shelf + "</b>.<br>(−" + PENALTY + " points)",
+    addWrong("Line " + line.line + " (" + line.name + "): scanned shelf " + shelf + ", but the right shelf was " + line.shelf + ".");
+    message("bad", "❌", "Wrong shelf", "You scanned <b>" + esc(shelf) + "</b>.<br>This item goes to <b>" + line.shelf + "</b>.<br>(−" + PENALTY + " points)",
       [{ label: "Try again", action: function () { showPutawayTask(line); } }, { label: "Back", style: "secondary" }]);
     return;
   }
