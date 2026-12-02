@@ -61,7 +61,7 @@
   like 0888888888 are often misread). Shelf labels may read as A-5-2, A0502, A-05-02 etc. The shelf
   labels are e-paper screens whose barcodes phones can't read, so on putaway the app also reads the
   red location words (red on white, or white on a red block) with a small built-in reader
-  (`ShelfReader`, only A–D, 0–9 and "-", accepted after 3 matching reads). Zoom buttons, and
+  (`ShelfReader`, only A–D, 0–9 and "-", accepted after 2 matching reads). Zoom buttons, and
   "Camera sees: …" shows what was read.
 
 - `tools/warehouse-picking-agent/`: two single-file order-picking tools (no AI, all maths in the page,

@@ -656,10 +656,11 @@ var ShelfReader = (function () {
     if (gap >= 18) tries.push(thr);
     if (hi - bg >= 15) [0.35, 0.5, 0.65].forEach(function (k) { tries.push(bg + (hi - bg) * k); });
     var best = null;
-    tries.forEach(function (t) {
-      var r = readAt(red, W, H, t);
+    for (var ti = 0; ti < tries.length; ti++) {
+      var r = readAt(red, W, H, tries[ti]);
       if (r && (!best || r.sure > best.sure)) best = r;
-    });
+      if (best && best.sure >= 0.1) break;               // clear enough, stop early
+    }
     return best;
   }
 
@@ -792,7 +793,7 @@ var ShelfReader = (function () {
    ===================================================================== */
 var scan = { stream: null, detector: null, timer: null, onCode: null, votes: {}, wordVotes: {}, readWords: false, busy: false, track: null, frame: 0, canvas: null, wordCanvas: null };
 // How many times the shelf words must be read the same before the app accepts them
-var WORD_READS = 3;
+var WORD_READS = 2;
 
 function openScanner(title, hint, onCode, readWords) {
   scan.onCode = onCode;
@@ -943,7 +944,9 @@ function loop() {
         $("seen").textContent = "Camera sees: " + text + " (" + (codes[i].format || "?") + ")";
         if (scan.votes[text] >= (knownCode(text) ? 2 : UNKNOWN_READS)) { gotCode(text); return; }
       }
-      if (scan.readWords && scan.frame % 3 === 0 && readShelfWords(v)) return;
+      // read the words on every other picture, and on every picture once a location has been seen
+      var seenWords = false; for (var w in scan.wordVotes) { seenWords = true; break; }
+      if (scan.readWords && (seenWords || scan.frame % 2 === 0) && readShelfWords(v)) return;
       scan.timer = setTimeout(loop, 120);
     }).catch(function () { scan.timer = setTimeout(loop, 250); });
   } else {
