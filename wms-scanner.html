@@ -556,13 +556,248 @@ function message(kind, icon, title, sub, buttons) {
 }
 
 /* =====================================================================
+   SHELF WORDS READER
+   Some shelf labels (e-paper screens) have barcodes a phone can't read,
+   so on putaway the app also reads the location words, e.g. "A-11-2".
+   ===================================================================== */
+// Shelf text reader: finds red text like "A-11-2" in a picture and reads it.
+// Plain JavaScript, no internet. Only knows A-D, 0-9 and "-".
+var ShelfReader = (function () {
+  var TW = 20, TH = 28;            // size every letter is shrunk to before comparing
+  var templates = null;            // { "A": [Float32Array,...], ... }
+
+  function glyphTemplates() {
+    if (templates) return templates;
+    templates = {};
+    var fonts = ["bold 80px Arial", "bold 80px Helvetica", "bold 80px sans-serif", "bold 80px Roboto", "900 80px sans-serif"];
+    var chars = "ABCD0123456789";
+    var c = document.createElement("canvas");
+    c.width = 120; c.height = 120;
+    var g = c.getContext("2d", { willReadFrequently: true });
+    for (var i = 0; i < chars.length; i++) {
+      var ch = chars[i];
+      templates[ch] = [];
+      fonts.forEach(function (f) {
+        g.fillStyle = "#fff"; g.fillRect(0, 0, 120, 120);
+        g.fillStyle = "#000"; g.font = f; g.textBaseline = "middle"; g.textAlign = "center";
+        g.fillText(ch, 60, 60);
+        var d = g.getImageData(0, 0, 120, 120).data;
+        var mask = new Float32Array(120 * 120), minx = 120, miny = 120, maxx = -1, maxy = -1;
+        for (var y = 0; y < 120; y++) for (var x = 0; x < 120; x++) {
+          var v = (255 - d[(y * 120 + x) * 4]) / 255;
+          mask[y * 120 + x] = v;
+          if (v > 0.5) { if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y; }
+        }
+        if (maxx < 0) return;
+        templates[ch].push(normalise(mask, 120, minx, miny, maxx - minx + 1, maxy - miny + 1));
+      });
+    }
+    return templates;
+  }
+
+  // Shrink a box of a mask to TW x TH (keeping its shape), centred, then
+  // subtract the mean so the comparison is a correlation.
+  function normalise(mask, W, bx, by, bw, bh) {
+    var out = new Float32Array(TW * TH);
+    var s = Math.max(bw / TW, bh / TH);
+    var ox = (TW - bw / s) / 2, oy = (TH - bh / s) / 2;
+    for (var y = 0; y < TH; y++) for (var x = 0; x < TW; x++) {
+      var sx = (x - ox + 0.5) * s, sy = (y - oy + 0.5) * s, sum = 0, n = 0;
+      if (sx < 0 || sy < 0 || sx >= bw || sy >= bh) { out[y * TW + x] = 0; continue; }
+      var x0 = Math.floor(sx - s / 2), x1 = Math.ceil(sx + s / 2), y0 = Math.floor(sy - s / 2), y1 = Math.ceil(sy + s / 2);
+      for (var yy = Math.max(0, y0); yy < Math.min(bh, Math.max(y1, y0 + 1)); yy++)
+        for (var xx = Math.max(0, x0); xx < Math.min(bw, Math.max(x1, x0 + 1)); xx++) { sum += mask[(by + yy) * W + bx + xx]; n++; }
+      out[y * TW + x] = n ? sum / n : 0;
+    }
+    var m = 0, i; for (i = 0; i < out.length; i++) m += out[i]; m /= out.length;
+    var ss = 0; for (i = 0; i < out.length; i++) { out[i] -= m; ss += out[i] * out[i]; }
+    ss = Math.sqrt(ss) || 1; for (i = 0; i < out.length; i++) out[i] /= ss;
+    return out;
+  }
+
+  function score(vec, ch) {
+    var best = -1;
+    glyphTemplates()[ch].forEach(function (t) {
+      var s = 0; for (var i = 0; i < t.length; i++) s += t[i] * vec[i];
+      if (s > best) best = s;
+    });
+    return best;
+  }
+
+  // Main: imageData of the area to look in. Returns { text, sure } or null.
+  // Works for red letters on a light label and for light letters on a red block.
+  function read(img) {
+    var W = img.width, H = img.height, d = img.data, n = W * H, i;
+    var raw = new Float32Array(n), red = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var v = d[i * 4] - Math.max(d[i * 4 + 1], d[i * 4 + 2]);
+      raw[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+    // smooth out speckle (3x3 average)
+    var hist = new Float64Array(256);
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var s = 0, c = 0;
+      for (var yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++)
+        for (var xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) { s += raw[yy * W + xx]; c++; }
+      red[y * W + x] = s / c; hist[Math.round(s / c)]++;
+    }
+    // split red from not-red where the two groups are most different (Otsu)
+    var sumAll = 0; for (i = 0; i < 256; i++) sumAll += i * hist[i];
+    var wB = 0, sumB = 0, bestBetween = 0, thr = 0, gap = 0;
+    for (i = 0; i < 256; i++) {
+      wB += hist[i]; if (!wB) continue; var wF = n - wB; if (!wF) break;
+      sumB += i * hist[i];
+      var mB = sumB / wB, mF = (sumAll - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > bestBetween) { bestBetween = between; thr = i + 0.5; gap = mF - mB; }
+    }
+    var sorted = Float32Array.from(red).sort();
+    var bg = sorted[Math.floor(n * 0.5)], hi = sorted[Math.floor(n * 0.995)];
+    var tries = [];
+    if (gap >= 18) tries.push(thr);
+    if (hi - bg >= 15) [0.35, 0.5, 0.65].forEach(function (k) { tries.push(bg + (hi - bg) * k); });
+    var best = null;
+    tries.forEach(function (t) {
+      var r = readAt(red, W, H, t);
+      if (r && (!best || r.sure > best.sure)) best = r;
+    });
+    return best;
+  }
+
+  function readAt(red, W, H, thr) {
+    var n = W * H, i;
+    var isRed = new Uint8Array(n); for (i = 0; i < n; i++) isRed[i] = red[i] > thr ? 1 : 0;
+    var best = analyse(isRed, W, H);
+    // Light letters on a red block: look at the not-red holes inside big red blocks
+    labelBlobs(isRed, W, H, 1).blobs.forEach(function (bl) {
+      if (bl.w < W * 0.15 || bl.h < H * 0.15 || bl.area < bl.w * bl.h * 0.4) return;
+      var inv = new Uint8Array(n);
+      for (var y = bl.miny; y <= bl.maxy; y++) for (var x = bl.minx; x <= bl.maxx; x++) {
+        var p = y * W + x; inv[p] = isRed[p] ? 0 : 1;
+      }
+      // clear anything touching the block's edge (that's outside the block)
+      var lb = labelBlobs(inv, W, H, 1);
+      lb.blobs.forEach(function (b2) {
+        if (b2.minx <= bl.minx || b2.miny <= bl.miny || b2.maxx >= bl.maxx || b2.maxy >= bl.maxy) {
+          for (var p = 0; p < n; p++) if (lb.label[p] === b2.id) inv[p] = 0;
+        }
+      });
+      var r = analyse(inv, W, H);
+      if (r && (!best || r.sure > best.sure)) best = r;
+    });
+    return best;
+  }
+
+  function labelBlobs(on, W, H, minArea) {
+    var n = W * H, label = new Int32Array(n), blobs = [], stack = [], id = 0;
+    for (var i = 0; i < n; i++) {
+      if (!on[i] || label[i]) continue;
+      id++;
+      var bl = { minx: W, miny: H, maxx: 0, maxy: 0, area: 0, id: id };
+      label[i] = id; stack.push(i);
+      while (stack.length) {
+        var p = stack.pop(), px = p % W, py = (p - px) / W;
+        bl.area++;
+        if (px < bl.minx) bl.minx = px; if (px > bl.maxx) bl.maxx = px;
+        if (py < bl.miny) bl.miny = py; if (py > bl.maxy) bl.maxy = py;
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+          var qx = px + dx, qy = py + dy; if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
+          var q = qy * W + qx; if (on[q] && !label[q]) { label[q] = id; stack.push(q); }
+        }
+      }
+      bl.w = bl.maxx - bl.minx + 1; bl.h = bl.maxy - bl.miny + 1;
+      if (bl.area >= minArea) blobs.push(bl);
+    }
+    return { label: label, blobs: blobs };
+  }
+
+  function analyse(on, W, H) {
+    var lb = labelBlobs(on, W, H, 8), blobs = lb.blobs, label = lb.label, i;
+    // letters: taller than wide-ish, a fair size
+    var tall = blobs.filter(function (b) { return b.h >= H * 0.04 && b.h >= 10 && b.w < b.h * 1.3 && b.area > b.w * b.h * 0.15; });
+    if (tall.length < 3) return null;
+    var out = null;
+    // try each blob as the size reference; group letters of similar height on one line
+    tall.forEach(function (ref) {
+      var capH = ref.h, cy0 = (ref.miny + ref.maxy) / 2;
+      var row = tall.filter(function (b) {
+        return b.h >= capH * 0.8 && b.h <= capH * 1.25 && Math.abs((b.miny + b.maxy) / 2 - cy0) < capH * 0.3;
+      });
+      if (row.length < 3) return;
+      var top = H, bot = 0;
+      row.forEach(function (b) { if (b.miny < top) top = b.miny; if (b.maxy > bot) bot = b.maxy; });
+      var rowH = bot - top + 1;
+      var dashes = blobs.filter(function (b) {
+        var cy = (b.miny + b.maxy) / 2;
+        return b.h < rowH * 0.4 && b.w >= b.h * 1.1 && b.w < rowH * 0.9 && b.w > rowH * 0.15 &&
+               cy > top + rowH * 0.3 && cy < bot - rowH * 0.3;
+      });
+      // a dash blurred onto the side of a letter: split it off
+      var parts = [];
+      row.forEach(function (b) {
+        var cols = [];
+        for (var x = b.minx; x <= b.maxx; x++) {
+          var c = 0;
+          for (var y = b.miny; y <= b.maxy; y++) if (label[y * W + x] === b.id) c++;
+          cols.push(c);
+        }
+        var low = rowH * 0.35, minRun = Math.max(3, rowH * 0.2), L = 0, R = 0;
+        while (L < cols.length && cols[L] > 0 && cols[L] < low) L++;
+        while (R < cols.length - L && cols[cols.length - 1 - R] > 0 && cols[cols.length - 1 - R] < low) R++;
+        var core = { id: b.id, minx: b.minx, maxx: b.maxx, miny: b.miny, maxy: b.maxy };
+        if (L >= minRun) { parts.push({ b: { minx: b.minx, maxx: b.minx + L - 1 }, dash: true }); core.minx = b.minx + L; }
+        if (R >= minRun) { parts.push({ b: { minx: b.maxx - R + 1, maxx: b.maxx }, dash: true }); core.maxx = b.maxx - R; }
+        core.w = core.maxx - core.minx + 1; core.h = b.h;
+        parts.push({ b: core, dash: false });
+      });
+      var items = parts
+        .concat(dashes.map(function (b) { return { b: b, dash: true }; }))
+        .sort(function (a, b) { return a.b.minx - b.b.minx; });
+      var groups = [[items[0]]];
+      for (var k = 1; k < items.length; k++) {
+        if (items[k].b.minx - items[k - 1].b.maxx > rowH * 0.8) groups.push([]);
+        groups[groups.length - 1].push(items[k]);
+      }
+      groups.forEach(function (gr) {
+        var pattern = gr.map(function (it) { return it.dash ? "-" : "x"; }).join("");
+        if (!/^x-xx?-x$/.test(pattern)) return;
+        // a letter much wider than the others is probably two letters stuck together: give up
+        var widths = gr.filter(function (it) { return !it.dash; }).map(function (it) { return it.b.w; });
+        if (Math.max.apply(null, widths) > rowH * 1.05) return;
+        var text = "", sure = 1, pos = 0;
+        gr.forEach(function (it) {
+          if (it.dash) { text += "-"; pos++; return; }
+          var b = it.b, m = new Float32Array(b.w * b.h);
+          for (var y = 0; y < b.h; y++) for (var x = 0; x < b.w; x++)
+            m[y * b.w + x] = label[(b.miny + y) * W + b.minx + x] === b.id ? 1 : 0;
+          var vec = normalise(m, b.w, 0, 0, b.w, b.h);
+          var allowed = pos === 0 ? "ABCD" : "0123456789", s1 = -2, s2 = -2, ch = "?";
+          for (var j = 0; j < allowed.length; j++) {
+            var s = score(vec, allowed[j]);
+            if (s > s1) { s2 = s1; s1 = s; ch = allowed[j]; } else if (s > s2) s2 = s;
+          }
+          text += ch;
+          sure = Math.min(sure, s1 < 0.5 ? -1 : s1 - s2);
+        });
+        if (!out || sure > out.sure) out = { text: text, sure: Math.round(sure * 1000) / 1000 };
+      });
+    });
+    return out;
+  }
+
+  return { read: read };
+})();
+
+/* =====================================================================
    CAMERA SCANNER
    ===================================================================== */
-var scan = { stream: null, detector: null, timer: null, onCode: null, votes: {}, busy: false, track: null, frame: 0, canvas: null };
+var scan = { stream: null, detector: null, timer: null, onCode: null, votes: {}, wordVotes: {}, readWords: false, busy: false, track: null, frame: 0, canvas: null, wordCanvas: null };
+// How many times the shelf words must be read the same before the app accepts them
+var WORD_READS = 3;
 
-function openScanner(title, hint, onCode) {
+function openScanner(title, hint, onCode, readWords) {
   scan.onCode = onCode;
-  scan.votes = {}; scan.busy = false;
+  scan.readWords = !!readWords;
+  scan.votes = {}; scan.wordVotes = {}; scan.busy = false;
   $("seen").textContent = "Camera sees: nothing yet";
   $("scanTitle").textContent = title;
   $("scanHint").textContent = hint;
@@ -657,6 +892,31 @@ function middleOf(v) {
   return c;
 }
 
+// The band of the picture around the white box, shrunk to 640 wide, read for shelf words.
+function readShelfWords(v) {
+  var w = v.videoWidth, h = v.videoHeight;
+  if (!w || !h) return false;
+  // where the white box is in the camera picture (the picture fills the screen and is cut at the sides)
+  var bw = v.clientWidth, bh = v.clientHeight;
+  var k = Math.max(bw / w, bh / h), ox = (bw - w * k) / 2, oy = (bh - h * k) / 2;
+  var y0 = Math.max(0, ((bh * 0.30) - oy) / k), y1 = Math.min(h, ((bh * 0.70) - oy) / k);
+  var x0 = Math.max(0, (0 - ox) / k), x1 = Math.min(w, (bw - ox) / k);
+  var cw = x1 - x0, ch = y1 - y0;
+  if (cw < 20 || ch < 20) return false;
+  var sc = Math.min(1, 640 / cw);
+  var c = scan.wordCanvas || (scan.wordCanvas = document.createElement("canvas"));
+  c.width = Math.round(cw * sc); c.height = Math.round(ch * sc);
+  var g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(v, x0, y0, cw, ch, 0, 0, c.width, c.height);
+  var r = null;
+  try { r = ShelfReader.read(g.getImageData(0, 0, c.width, c.height)); } catch (e) { r = null; }
+  if (!r || r.sure < 0.03 || !isShelf(r.text)) return false;
+  scan.wordVotes[r.text] = (scan.wordVotes[r.text] || 0) + 1;
+  $("seen").textContent = "Camera sees: " + r.text + " (shelf words)";
+  if (scan.wordVotes[r.text] >= WORD_READS) { gotCode(r.text); return true; }
+  return false;
+}
+
 function stopCamera() {
   clearTimeout(scan.timer);
   if (scan.stream) scan.stream.getTracks().forEach(function (t) { t.stop(); });
@@ -683,6 +943,7 @@ function loop() {
         $("seen").textContent = "Camera sees: " + text + " (" + (codes[i].format || "?") + ")";
         if (scan.votes[text] >= (knownCode(text) ? 2 : UNKNOWN_READS)) { gotCode(text); return; }
       }
+      if (scan.readWords && scan.frame % 3 === 0 && readShelfWords(v)) return;
       scan.timer = setTimeout(loop, 120);
     }).catch(function () { scan.timer = setTimeout(loop, 250); });
   } else {
@@ -789,7 +1050,7 @@ function showPutawayTask(line) {
   $("paLater").onclick = closeSheet;
   $("paScan").onclick = function () {
     closeSheet();
-    openScanner("Put away to " + line.shelf, "Scan the label on the shelf. Hold the phone about 20 cm away and zoom in if the bars look blurry.", function (code) { handleShelfScan(line, code); });
+    openScanner("Put away to " + line.shelf, "Point at the shelf label so its barcode or its location (like " + line.shelf + ") is inside the white box. Hold the phone about 20 cm away.", function (code) { handleShelfScan(line, code); }, true);
   };
 }
 

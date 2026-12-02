@@ -57,6 +57,12 @@
   error line per team), scored out of 100. No internet or database: all data is written into the
   file and progress is saved only on that phone (localStorage). Kept in the main folder, one file
   so it can be pasted into other platforms. Installable to the home screen.
+  Scanning: known codes are accepted after 2 reads, unknown ones after 8 (repeated-digit barcodes
+  like 0888888888 are often misread). Shelf labels may read as A-5-2, A0502, A-05-02 etc. The shelf
+  labels are e-paper screens whose barcodes phones can't read, so on putaway the app also reads the
+  red location words (red on white, or white on a red block) with a small built-in reader
+  (`ShelfReader`, only A–D, 0–9 and "-", accepted after 3 matching reads). Zoom buttons, and
+  "Camera sees: …" shows what was read.
 
 - `tools/warehouse-picking-agent/`: two single-file order-picking tools (no AI, all maths in the page,
   one file each so they can be pasted into other platforms). `picking-route-planner.html` compares
