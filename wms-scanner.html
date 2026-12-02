@@ -450,6 +450,14 @@ function shelfOf(code) {
   return SHELVES[name] ? name : null;
 }
 function isShelf(code) { return !!shelfOf(code); }
+// A code the app recognises: a product, a shelf, or any code on the order
+function knownCode(code) {
+  if (findProduct(code) || isShelf(code)) return true;
+  for (var i = 0; i < ORDER.length; i++) if (sameCode(ORDER[i].code, code)) return true;
+  return false;
+}
+// How many times an unknown code must be read before the app accepts it
+var UNKNOWN_READS = 8;
 
 var audioCtx = null;
 function beep(good) {
@@ -543,11 +551,11 @@ function message(kind, icon, title, sub, buttons) {
 /* =====================================================================
    CAMERA SCANNER
    ===================================================================== */
-var scan = { stream: null, detector: null, timer: null, onCode: null, last: "", hits: 0, busy: false };
+var scan = { stream: null, detector: null, timer: null, onCode: null, votes: {}, busy: false };
 
 function openScanner(title, hint, onCode) {
   scan.onCode = onCode;
-  scan.last = ""; scan.hits = 0; scan.busy = false;
+  scan.votes = {}; scan.busy = false;
   $("scanTitle").textContent = title;
   $("scanHint").textContent = hint;
   $("typeBox").value = "";
@@ -609,11 +617,15 @@ function loop() {
   var v = $("video");
   if (v.readyState >= 2 && !scan.busy) {
     scan.detector.detect(v).then(function (codes) {
-      if (codes.length) {
-        var text = clean(codes[0].rawValue);
-        // Read the same code twice in a row to avoid misreads
-        if (text === scan.last) scan.hits++; else { scan.last = text; scan.hits = 1; }
-        if (scan.hits >= 2) { gotCode(text); return; }
+      for (var i = 0; i < codes.length; i++) {
+        var text = clean(codes[i].rawValue);
+        if (!text) continue;
+        // Count how often each code is read. Barcodes with many repeated
+        // digits (like 0888888888) are sometimes read with a digit too many
+        // or too few, so a code the app knows is accepted after 2 reads,
+        // and an unknown code only after many reads.
+        scan.votes[text] = (scan.votes[text] || 0) + 1;
+        if (scan.votes[text] >= (knownCode(text) ? 2 : UNKNOWN_READS)) { gotCode(text); return; }
       }
       scan.timer = setTimeout(loop, 120);
     }).catch(function () { scan.timer = setTimeout(loop, 250); });
