@@ -1,0 +1,2209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brand Wars – Clothing Supply Chain Game</title>
+<!--
+  BRAND WARS – a team-vs-team classroom game about supply chain collaboration.
+  Each team of up to 6 students runs a rival Singapore clothing brand. Every student owns one part of
+  the supply chain (Designer, Buyer, Shipping, Warehouse, Shop, Online) and sees only that part.
+  The team shares one wallet and talks in the team chat.
+
+  FIREBASE, one-time setup – full steps in brand-wars-setup.txt:
+   1. Make a Firebase project with a Realtime Database and paste its settings into FIREBASE_CONFIG below.
+   2. Data tab: add "lecturerPin" at the top with your PIN as the value.
+   3. Rules tab: replace everything with the rules in brand-wars-setup.txt and click Publish.
+  Without Firebase settings, the game runs in "Practice mode": it only works in browser tabs on ONE computer.
+-->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --blue:#1d5bd6; --navy:#0b2f6b; --sky:#eaf1ff; --line:#cfdcf5; --white:#fff;
+    --text:#13254a; --muted:#5a6b8c; --good:#1d7f4e; --bad:#c0392b; --warn:#b06a00;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--sky);color:var(--text);font-size:16px;line-height:1.45}
+  header{background:var(--navy);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  header h1{font-size:20px;margin:0}
+  header .tag{font-size:12px;background:rgba(255,255,255,.15);padding:3px 8px;border-radius:20px}
+  main{max-width:760px;margin:0 auto;padding:14px 14px 90px}
+  main.wide{max-width:1150px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(11,47,107,.06)}
+  .card h2{font-size:17px;margin:0 0 10px;color:var(--navy)}
+  .card h3{font-size:15px;margin:14px 0 6px;color:var(--navy)}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:2px solid var(--blue);background:var(--blue);color:#fff;padding:12px 16px;font-weight:600}
+  button.ghost{background:#fff;color:var(--blue)}
+  button.small{padding:6px 10px;font-size:14px}
+  button.tiny{padding:3px 8px;font-size:13px;border-radius:8px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.big{width:100%;font-size:18px;padding:15px}
+  button.danger{border-color:var(--bad);color:var(--bad);background:#fff}
+  input[type=text],input[type=number],input[type=password],select,textarea{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;width:100%;color:var(--text);background:#fff}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue)}
+  label{font-weight:600;display:block;margin:10px 0 4px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .between{justify-content:space-between}
+  .grow{flex:1}
+  .muted{color:var(--muted);font-size:14px}
+  .small{font-size:13px}
+  .good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+  .center{text-align:center}
+  .hidden{display:none!important}
+  .code{font-size:56px;letter-spacing:10px;font-weight:800;color:var(--blue);text-align:center;margin:6px 0}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+  .stat{background:var(--sky);border-radius:10px;padding:10px}
+  .stat b{display:block;font-size:20px;color:var(--navy)}
+  .stat span{font-size:13px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  th{color:var(--muted);font-weight:600;font-size:13px}
+  td.num,th.num{text-align:right}
+  tr.me td{background:#e3ecff;font-weight:700}
+  .scroll{overflow-x:auto}
+  .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap}
+  .pill.blue{background:#dbe7ff;color:var(--blue)} .pill.red{background:#fde3e0;color:var(--bad)} .pill.green{background:#dcf3e6;color:var(--good)} .pill.yellow{background:#fff3d6;color:var(--warn)}
+  .notice{padding:10px 12px;border-radius:10px;margin-top:10px;font-size:14px}
+  .notice.red{background:#fde3e0;color:var(--bad)}
+  .notice.yellow{background:#fff3d6;color:#7a5600}
+  .notice.blue{background:#dbe7ff;color:var(--navy)}
+  .notice.green{background:#dcf3e6;color:var(--good)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chips button{padding:6px 12px;font-size:14px;background:#fff;color:var(--blue)}
+  .chips button.on{background:var(--blue);color:#fff}
+  .choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+  .choice button{background:#fff;color:var(--text);border:2px solid var(--line);text-align:left;font-weight:500;padding:10px 12px}
+  .choice button b{display:block;color:var(--navy)}
+  .choice button.on{border-color:var(--blue);background:#e3ecff}
+  .toggle{display:flex;gap:8px;align-items:center;font-weight:500;font-size:14px;margin:10px 0 0;cursor:pointer}
+  .toggle input{width:20px;height:20px;accent-color:var(--blue)}
+  details summary{cursor:pointer;font-weight:700;color:var(--navy)}
+  .names{display:flex;flex-wrap:wrap;gap:6px}
+  .names span{background:var(--sky);border:1px solid var(--line);padding:4px 10px;border-radius:20px;font-size:14px}
+  .names span.ok{background:#dcf3e6;border-color:#9fd8b8}
+
+  /* top bar + tabs */
+  .topbar{display:grid;grid-template-columns:1.6fr 1fr 1.2fr 1fr;gap:6px;background:var(--navy);color:#fff;border-radius:14px;padding:10px;margin-bottom:10px}
+  .topbar div{display:flex;flex-direction:column;min-width:0}
+  .topbar span{font-size:11px;opacity:.75}
+  .topbar b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clock{font-weight:800;color:var(--navy);background:#fff;border:2px solid var(--line);border-radius:12px;padding:6px 12px;text-align:center;font-size:17px;margin-bottom:10px}
+  .clock.urgent{color:var(--bad);border-color:#f0a39a}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+  .tabs button{background:#fff;color:var(--blue);padding:8px 4px;font-size:14px;position:relative}
+  .tabs button.on{background:var(--blue);color:#fff}
+  .badge{position:absolute;top:-6px;right:-4px;background:var(--bad);color:#fff;border-radius:20px;font-size:11px;padding:1px 6px}
+
+  /* crisis */
+  .crisis{display:flex;gap:12px;align-items:center;background:linear-gradient(90deg,#fff3d6,#fff);border:2px solid #e0b100;border-radius:14px;padding:10px 12px;margin:0 0 12px}
+  .crisis .ic{font-size:36px;line-height:1}
+  .crisis b{display:block;color:#7a5600;font-size:16px} .crisis span{font-size:14px}
+
+  /* spending bar */
+  .wallet{position:sticky;top:0;z-index:5}
+  .sbar{height:22px;border-radius:11px;background:var(--sky);overflow:hidden;display:flex;margin:8px 0 6px;border:1px solid var(--line)}
+  .sbar i{display:block;height:100%}
+  .sbar i.designer{background:#7aa7ff} .sbar i.buyer{background:#1d5bd6} .sbar i.shipping{background:#0b2f6b}
+  .sbar.over{border-color:var(--bad);box-shadow:0 0 0 2px #fde3e0}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+
+  /* role panels */
+  .roleHead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .roleHead .ri{font-size:30px}
+  .roleHead b{font-size:18px;color:var(--navy);display:block}
+  .roleHead span{font-size:13px;color:var(--muted)}
+  .stepper{display:flex;gap:4px;align-items:center}
+  .stepper input{text-align:center;font-weight:700;width:84px;padding:8px 4px}
+  .stepper button{padding:6px 10px;min-width:42px}
+  .styleCell{white-space:nowrap;font-weight:600}
+  .trend{font-size:13px;white-space:nowrap}
+  .trend.hot{color:#c0392b;font-weight:700} .trend.cold{color:#3b6fb6}
+  .coll{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .coll button{background:#fff;color:var(--text);border:2px solid var(--line);padding:8px;font-weight:500;font-size:14px}
+  .coll button .si{font-size:26px;display:block}
+  .coll button.on{border-color:var(--blue);background:#e3ecff;font-weight:700}
+  .coll button small{display:block;color:var(--muted);font-size:12px}
+  .bill{background:var(--sky);border-radius:10px;padding:8px 12px;margin-top:10px;font-size:14px}
+  .bill div{display:flex;justify-content:space-between;padding:2px 0}
+  .bill .total{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-weight:700}
+  .batch{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:#fbfdff}
+  .gauge{height:12px;border-radius:6px;background:var(--sky);overflow:hidden;margin:4px 0}
+  .gauge i{display:block;height:100%;background:var(--blue)}
+  .gauge.over i{background:var(--bad)}
+  .share{margin-top:12px}
+  .qrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+  table.tight th,table.tight td{padding:6px 3px;font-size:14px}
+  table.tight .trend{font-size:12px}
+  .priceIn{width:90px!important;text-align:center;font-weight:700;padding:8px 4px!important}
+
+  /* ready bar */
+  .readybar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--line);padding:10px 14px;z-index:10}
+  .readybar .in{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:center}
+  .readybar button{flex:none}
+  .readybar .msg{flex:1;font-size:13px;line-height:1.35}
+
+  /* chat */
+  .chatBox{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow-y:auto;padding:4px}
+  .msg{background:var(--sky);border-radius:12px;padding:8px 10px;max-width:88%;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+  .msg.mine{align-self:flex-end;background:#dbe7ff}
+  .msg.share{border-left:4px solid var(--blue)}
+  .msg.ask{border-left:4px solid var(--warn)}
+  .msg .who{font-size:12px;font-weight:700;color:var(--navy);display:block;margin-bottom:2px}
+  .msg .when{font-size:11px;color:var(--muted)}
+  .chatIn{display:flex;gap:6px;margin-top:10px}
+  .chatIn input{flex:1}
+
+  /* teacher */
+  .groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-bottom:14px}
+  .gcard{background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px}
+  .gcard.bot{background:#f6f9ff}
+  .ghead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px;color:var(--navy)}
+  .gbar{height:10px;border-radius:5px;background:var(--sky);overflow:hidden;margin:10px 0 4px}
+  .gbar i{display:block;height:100%;background:var(--good)}
+  .joinBox{display:flex;align-items:center;gap:12px;background:var(--navy);color:#fff;border-radius:12px;padding:8px 16px;border:none;text-align:left}
+  .joinBox span{font-size:13px;opacity:.9}
+  .code.small{font-size:36px;letter-spacing:8px;color:#fff;margin:0}
+  .lobbyJoin{display:flex;gap:24px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .qrBox{width:240px;max-width:100%;background:#fff;border:2px solid var(--line);border-radius:14px;padding:6px}
+  .qrBox svg,.qrMini svg,.qrBig svg{display:block;width:100%;height:auto}
+  .qrMini{width:86px;flex:none;background:#fff;border-radius:8px;padding:3px}
+  .qrOverlay{position:fixed;inset:0;z-index:50;background:var(--navy);display:flex;align-items:center;justify-content:center;gap:5vw;padding:4vh 4vw;flex-wrap:wrap;cursor:pointer}
+  .qrBig{width:min(80vh,80vw);background:#fff;border-radius:18px;padding:1.5vh}
+  .qrSide{color:#fff;text-align:center;font-size:clamp(18px,2.4vw,34px)}
+  .qrSide .code{color:#fff;font-size:clamp(48px,8vw,120px)}
+  .teamPick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+  .teamPick .gcard.mine{border-color:var(--blue);background:#f3f7ff}
+  .roleGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .roleGrid button{background:#fff;color:var(--text);border:2px solid var(--line);text-align:left;font-weight:500;padding:10px}
+  .roleGrid button b{display:block;color:var(--navy)}
+  .roleGrid button.on{border-color:var(--blue);background:#e3ecff}
+  .roleGrid button.taken{opacity:.55}
+  .chart svg{width:100%;height:auto;display:block}
+  .lines li{margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>👗 Brand Wars</h1>
+  <span class="tag" id="modeTag"></span>
+</header>
+<main id="app"></main>
+<script>
+/* ======================= GAME RULES & NUMBERS ======================= */
+const START_CASH = 80000;
+const START_RATING = 70;
+const START_STOCK = 600;              // T-shirts in the warehouse at the start
+const MAX_COLLECTION = 3;
+const NEW_STYLE_FEE = 3000;
+const PROMO_MAX = 5000;
+const PROMO_BOOST = 0.20;             // up to +20% customers for the featured style
+const FAR_MIN = 200, NEAR_MIN = 50;
+const FAR_MAKE_ROUNDS = 2;            // far factory: ready at the port 2 rounds after ordering
+const SEA_EARLY = 1, SEA_LATE = 2, AIR = 5;   // freight per piece
+const WAREHOUSE_SPACE = 4000, SHOP_SPACE = 1500;
+const STORAGE_COST = 0.30, EXTRA_SPACE_COST = 1.50;
+const DELIVERY_SLOW = 1, DELIVERY_FAST = 3;
+const LOAN_INTEREST = 0.10;
+const LEFTOVER_VALUE = 0.30;          // leftover stock counts at 30% of far factory cost
+const SHOP_SHARE = 0.6;               // 60% of customers walk in, 40% buy online
+const WALK_ON = 0.5;                  // half of customers who find a style sold out try another brand
+const LATE_PENALTY = 0.20;
+const PRICE_MIN = 0.5, PRICE_MAX = 1.5;
+const FORECAST_RIGHT = 0.7;
+const CRISIS_CHANCE = 0.4;
+
+const STYLES = {
+  tshirt: {name: "T-shirt",     icon: "👕", price: 25, far: 6,  near: 11, base: 400},
+  sports: {name: "Sportswear",  icon: "🎽", price: 35, far: 9,  near: 15, base: 300},
+  linen:  {name: "Linen shirt", icon: "👔", price: 45, far: 12, near: 20, base: 250},
+  dress:  {name: "Dress",       icon: "👗", price: 55, far: 15, near: 25, base: 220},
+  jeans:  {name: "Jeans",       icon: "👖", price: 60, far: 16, near: 26, base: 220},
+  jacket: {name: "Jacket",      icon: "🧥", price: 80, far: 22, near: 36, base: 150}
+};
+const STYLE_ORDER = Object.keys(STYLES);
+const TREND = {hot: {name: "Hot", icon: "🔥", mult: 2}, normal: {name: "Normal", icon: "➖", mult: 1}, cold: {name: "Cold", icon: "❄️", mult: 0.4}};
+
+const ROLES = {
+  designer:  {name: "Designer",  icon: "✏️", job: "What will customers want?"},
+  buyer:     {name: "Buyer",     icon: "🛒", job: "How many, from which factory?"},
+  shipping:  {name: "Shipping",  icon: "🚢", job: "Slow and cheap, or fast and pricey?"},
+  warehouse: {name: "Warehouse", icon: "📦", job: "Who gets the stock?"},
+  shop:      {name: "Shop",      icon: "🏬", job: "Walk-in customers"},
+  online:    {name: "Online",    icon: "💻", job: "Web shop and big orders"}
+};
+const ROLE_ORDER = Object.keys(ROLES);
+// How roles are shared out when a team has fewer than 6 students
+const SEATS = {
+  6: [["designer"], ["buyer"], ["shipping"], ["warehouse"], ["shop"], ["online"]],
+  5: [["designer"], ["buyer"], ["shipping", "warehouse"], ["shop"], ["online"]],
+  4: [["designer"], ["buyer"], ["shipping", "warehouse"], ["shop", "online"]],
+  3: [["designer", "buyer"], ["shipping", "warehouse"], ["shop", "online"]],
+  2: [["designer", "buyer", "shipping"], ["warehouse", "shop", "online"]],
+  1: [ROLE_ORDER.slice()]
+};
+
+const CRISES = {
+  factory:   {icon: "🏭", title: "Factory shutdown",       hits: "buyer",     len: 1, text: "The far factory is closed this round: no far-factory orders, and orders being made slip by 1 round."},
+  cotton:    {icon: "🧶", title: "Cotton price jump",      hits: "buyer",     len: 2, text: "Factory prices are up 25% this round and next."},
+  port:      {icon: "⚓", title: "Port congestion",        hits: "shipping",  len: 1, text: "Goods sent by sea this round take 1 extra round. Air freight costs 50% more."},
+  celebrity: {icon: "🌟", title: "Celebrity effect",       hits: "designer",  len: 2, text: "A celebrity was seen wearing {style}. It is Hot this round and next."},
+  rain:      {icon: "🌧️", title: "Rainy season",           hits: "designer",  len: 2, text: "Jackets are Hot and linen shirts are Cold this round and next."},
+  leak:      {icon: "💧", title: "Warehouse leak",         hits: "warehouse", len: 1, text: "10% of one style in every warehouse is ruined, and warehouse space is 20% smaller this round."},
+  gss:       {icon: "🛍️", title: "Great Singapore Sale",   hits: "shop",      len: 1, text: "50% more customers this round – but they mostly buy at 20% off or more."},
+  riders:    {icon: "🛵", title: "Delivery rider shortage", hits: "online",   len: 1, text: "No next-day delivery this round, and 3-day delivery costs double."}
+};
+const CRISIS_ORDER = Object.keys(CRISES);
+
+/* ======================= SMALL HELPERS ======================= */
+const r2 = n => Math.round(n * 100) / 100;
+const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+const sumObj = o => Object.values(o || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+const int = v => Math.max(0, Math.floor(Number(v) || 0));
+const clampPrice = (s, p) => { const u = STYLES[s].price; p = Number(p); if (!(p > 0)) p = u; return r2(Math.min(u * PRICE_MAX, Math.max(u * PRICE_MIN, p))); };
+function pick(list, rng){ return list[Math.floor(rng() * list.length)]; }
+
+// Is a crisis active in round r?
+function crisisOn(market, id, r){ return Object.values((market && market.crises) || {}).find(c => c.id === id && c.from <= r && c.until >= r) || null; }
+function costMult(market, r){ return crisisOn(market, "cotton", r) ? 1.25 : 1; }
+function airRate(market, r){ return crisisOn(market, "port", r) ? r2(AIR * 1.5) : AIR; }
+function slowRate(market, r){ return crisisOn(market, "riders", r) ? DELIVERY_SLOW * 2 : DELIVERY_SLOW; }
+function warehouseSpace(market, r){ return crisisOn(market, "leak", r) ? Math.round(WAREHOUSE_SPACE * 0.8) : WAREHOUSE_SPACE; }
+
+// The trend actually in force (timeline + crisis changes)
+function trendNow(market, s, r){
+  const c1 = crisisOn(market, "celebrity", r);
+  if (c1 && c1.style === s) return "hot";
+  if (crisisOn(market, "rain", r)) { if (s === "jacket") return "hot"; if (s === "linen") return "cold"; }
+  return (((market && market.trends) || {})["r" + r] || {})[s] || "normal";
+}
+
+/* ======================= STOCK HELPERS ======================= */
+const pipeList = b => Object.entries(b.pipe || {}).map(([id, x]) => Object.assign({id}, x));
+// Far-factory batches waiting at the port this round, and those ready next round
+const portNow = (b, r) => pipeList(b).filter(x => x.route === "far" && x.ready === r);
+const portNext = (b, r) => pipeList(b).filter(x => x.route === "far" && x.ready === r + 1);
+// Near-factory orders and sea shipments that land in the warehouse this round
+function arrivingNow(b, r){
+  const out = {};
+  pipeList(b).filter(x => x.route === "near" && x.ready === r).forEach(x => out[x.s] = (out[x.s] || 0) + x.q);
+  Object.values(b.sea || {}).filter(x => x.arrive === r).forEach(x => out[x.s] = (out[x.s] || 0) + x.q);
+  return out;
+}
+function stockOf(b, s){ return (b.wh || {})[s] || 0; }
+function allStock(b){
+  const t = {};
+  STYLE_ORDER.forEach(s => {
+    let q = ((b.wh || {})[s] || 0) + ((b.shop || {})[s] || 0) + ((b.onl || {})[s] || 0);
+    if (q) t[s] = q;
+  });
+  Object.values(b.res || {}).forEach(x => { if (x && x.q) t[x.s] = (t[x.s] || 0) + x.q; });
+  return t;
+}
+
+/* ======================= SPENDING PLAN ======================= */
+// What each role plans to spend this round. Used for the live spending bar and by the engine.
+function spendPlan(b, decs, market, r){
+  decs = decs || {};
+  const cur = d => d && d.round === r ? d : null;
+  const ds = cur(decs.designer), by = cur(decs.buyer), sh = cur(decs.shipping);
+  const out = {designer: 0, buyer: 0, shipping: 0, fixed: 0, optional: 0, lines: []};
+  // Designer: new styles + promotion
+  if (ds) {
+    const want = Object.keys(ds.collection || {}).filter(s => STYLES[s] && ds.collection[s]).slice(0, MAX_COLLECTION);
+    const added = want.filter(s => !(b.collection || {})[s]);
+    const fees = added.length * NEW_STYLE_FEE, promo = Math.min(PROMO_MAX, int(ds.promo));
+    out.designer = fees + promo; out.fixed += fees; out.optional += promo;
+  }
+  // Buyer: factory orders
+  if (by) {
+    const m = costMult(market, r), shut = !!crisisOn(market, "factory", r);
+    let t = 0;
+    STYLE_ORDER.forEach(s => {
+      const f = shut ? 0 : int((by.far || {})[s]), n = int((by.near || {})[s]);
+      if (f >= FAR_MIN) t += f * STYLES[s].far * m;
+      if (n >= NEAR_MIN) t += n * STYLES[s].near * m;
+    });
+    out.buyer = r2(t); out.optional += r2(t);
+  }
+  // Shipping: batches at the port must go by sea (or air) + early bookings for next round
+  let fixedShip = 0, air = 0;
+  const book = sh ? sh.book || {} : {};
+  portNow(b, r).forEach(x => {
+    const a = sh ? Math.min(x.q, int((sh.air || {})[x.id])) : 0;
+    air += a * airRate(market, r);
+    fixedShip += (x.q - a) * ((b.prebook || {})[x.id] ? 0 : SEA_LATE);
+  });
+  portNext(b, r).forEach(x => { if (book[x.id] && !(b.prebook || {})[x.id]) fixedShip += x.q * SEA_EARLY; });
+  out.shipping = r2(fixedShip + air); out.fixed += r2(fixedShip); out.optional += r2(air);
+  out.total = r2(out.designer + out.buyer + out.shipping);
+  return out;
+}
+
+/* ======================= NEW GAME ======================= */
+function makeTrends(maxRounds, rng){
+  const t = {}, cur = {}, next = {};
+  STYLE_ORDER.forEach(s => { cur[s] = "normal"; next[s] = 2 + Math.floor(rng() * 3); });
+  for (let r = 1; r <= maxRounds + 3; r++) {
+    STYLE_ORDER.forEach(s => {
+      if (r >= next[s]) {
+        const x = rng();
+        cur[s] = x < 0.32 ? "hot" : x < 0.75 ? "normal" : "cold";
+        next[s] = r + 2 + Math.floor(rng() * 2);
+      }
+    });
+    t["r" + r] = Object.assign({}, cur);
+  }
+  // Round 1: T-shirts normal so everyone starts fair
+  t.r1.tshirt = "normal";
+  return t;
+}
+function makeForecast(market, r, rng){
+  const f = {};
+  STYLE_ORDER.forEach(s => {
+    f[s] = [1, 2].map(k => {
+      const truth = trendNow(market, s, r + k);
+      if (rng() < FORECAST_RIGHT) return truth;
+      return pick(Object.keys(TREND).filter(x => x !== truth), rng);
+    });
+  });
+  return f;
+}
+function newBrand(name, bot){
+  const collection = {tshirt: true};
+  return {name, bot: !!bot, cash: START_CASH, loan: 0, rating: START_RATING, collection,
+    wh: {tshirt: START_STOCK}, shop: {}, onl: {}, res: {}, pipe: {}, sea: {}, prebook: {},
+    shopPrice: {tshirt: STYLES.tshirt.price}, onlPrice: {tshirt: STYLES.tshirt.price}, fast: false,
+    promoStyle: "tshirt", totals: {}, launched: {tshirt: true}};
+}
+function newMarket(maxRounds, rng){
+  const m = {trends: makeTrends(maxRounds, rng), crises: {}, orders: {}, seq: 1};
+  m.forecast = makeForecast(m, 1, rng);
+  addBigOrders(m, 1, maxRounds, rng);
+  return m;
+}
+function addBigOrders(market, r, maxRounds, rng){
+  if (r > maxRounds - 2) return;
+  const n = r === 1 ? 1 : (rng() < 0.5 ? 1 : 2);
+  for (let i = 0; i < n; i++) {
+    const s = pick(STYLE_ORDER, rng);
+    const q = (2 + Math.floor(rng() * 3)) * 100;
+    const id = "o" + (market.seq++);
+    market.orders[id] = {s, q, max: Math.round(STYLES[s].price * (0.65 + rng() * 0.1)), deadline: r + 2 + Math.floor(rng() * 2), round: r, status: "open",
+      who: pick(["A bank", "A hotel chain", "A school", "A tech company", "A hospital", "A sports club", "An airline"], rng) + " – " + pick(["staff uniforms", "event outfits", "team gear", "gift packs"], rng)};
+  }
+}
+// Crisis cards: random mode draws one every 2–3 rounds
+function maybeCrisis(market, r, mode, rng){
+  if (mode !== "random" || r < 2) return null;
+  const active = Object.values(market.crises || {}).some(c => c.until >= r - 1);
+  if (active || rng() > CRISIS_CHANCE) return null;
+  const used = Object.values(market.crises || {}).map(c => c.id);
+  const fresh = CRISIS_ORDER.filter(id => !used.includes(id));
+  return startCrisis(market, pick(fresh.length ? fresh : CRISIS_ORDER, rng), r, rng);
+}
+function startCrisis(market, id, r, rng){
+  const c = CRISES[id], key = "c" + r + "_" + id;
+  const x = {id, from: r, until: r + c.len - 1};
+  if (id === "celebrity") x.style = pick(STYLE_ORDER, rng || Math.random);
+  if (id === "leak") x.style = pick(STYLE_ORDER, rng || Math.random);
+  market.crises = market.crises || {};
+  market.crises[key] = x;
+  return key;
+}
+function crisisText(x){ return CRISES[x.id].text.replace("{style}", x.style ? STYLES[x.style].name + "s" : "a style"); }
+
+/* ======================= SETTLE ONE ROUND ======================= */
+// game = {meta, brands, market, dec}. Returns {brands, market, history} for the next round.
+function settleRound(game, rng){
+  rng = rng || Math.random;
+  const r = game.meta.round, maxR = game.meta.maxRounds;
+  const brands = clone(game.brands || {});
+  const market = clone(game.market || {});
+  const decAll = game.dec || {};
+  const ids = Object.keys(brands);
+  const H = {};            // results per brand
+  const cur = (bid, role) => { const d = (decAll[bid] || {})[role]; return d && d.round === r ? d : null; };
+  const last = (bid, role) => (decAll[bid] || {})[role] || null;
+
+  ids.forEach(bid => {
+    const b = brands[bid];
+    ["wh", "shop", "onl", "res", "pipe", "sea", "prebook", "collection", "shopPrice", "onlPrice", "totals", "launched"].forEach(k => b[k] = b[k] || {});
+    H[bid] = {round: r, spend: {}, costs: {}, sales: {}, lines: [], soldOut: [], late: [], won: [], delivered: [], squeeze: 0, ratingBefore: b.rating, cashBefore: b.cash, arrived: {}};
+  });
+
+  // 1) Spending: plan, cash squeeze, pay
+  ids.forEach(bid => {
+    const b = brands[bid], h = H[bid];
+    const decs = {designer: cur(bid, "designer"), buyer: cur(bid, "buyer"), shipping: cur(bid, "shipping")};
+    const plan = spendPlan(b, decs, market, r);
+    const avail = Math.max(0, b.cash - plan.fixed);
+    const f = plan.optional > avail + 0.01 ? (plan.optional > 0 ? avail / plan.optional : 1) : 1;
+    h.squeeze = f < 1 ? Math.round((1 - f) * 100) : 0;
+    h.plan = plan;
+    let spent = 0;
+    // Designer
+    const ds = decs.designer;
+    if (ds) {
+      const want = Object.keys(ds.collection || {}).filter(s => STYLES[s] && ds.collection[s]).slice(0, MAX_COLLECTION);
+      if (want.length) {
+        const added = want.filter(s => !b.collection[s]);
+        b.collection = {}; want.forEach(s => b.collection[s] = true);
+        added.forEach(s => { if (!b.shopPrice[s]) b.shopPrice[s] = STYLES[s].price; if (!b.onlPrice[s]) b.onlPrice[s] = STYLES[s].price; });
+        h.spend.design = added.length * NEW_STYLE_FEE; spent += h.spend.design;
+        if (added.length) h.lines.push("New in the collection: " + added.map(s => STYLES[s].name).join(", ") + ".");
+      }
+      const promo = r2(Math.min(PROMO_MAX, int(ds.promo)) * f);
+      h.promo = promo; h.promoStyle = STYLES[ds.promoStyle] ? ds.promoStyle : null;
+      h.spend.promo = promo; spent += promo;
+    }
+    // Buyer
+    const by = decs.buyer;
+    if (by) {
+      const m = costMult(market, r), shut = !!crisisOn(market, "factory", r);
+      let cost = 0;
+      STYLE_ORDER.forEach(s => {
+        let fq = shut ? 0 : int((by.far || {})[s]), nq = int((by.near || {})[s]);
+        if (fq < FAR_MIN) fq = 0; if (nq < NEAR_MIN) nq = 0;
+        fq = Math.floor(fq * f / 10) * 10; nq = Math.floor(nq * f / 10) * 10;
+        if (fq) { const id = "f" + r + s; b.pipe[id] = {s, q: fq, ready: r + FAR_MAKE_ROUNDS, route: "far", ordered: r}; cost += fq * STYLES[s].far * m; }
+        if (nq) { const id = "n" + r + s; b.pipe[id] = {s, q: nq, ready: r + 1, route: "near", ordered: r}; cost += nq * STYLES[s].near * m; }
+        if (fq || nq) h.lines.push(`Ordered ${STYLES[s].name}: ${fq ? fq + " far" : ""}${fq && nq ? " + " : ""}${nq ? nq + " near" : ""}.`);
+      });
+      h.spend.factory = r2(cost); spent += cost;
+    }
+    // Shipping
+    const sh = decs.shipping;
+    let freight = 0;
+    const port = crisisOn(market, "port", r);
+    portNow(b, r).forEach(x => {
+      let a = sh ? Math.min(x.q, int((sh.air || {})[x.id])) : 0;
+      a = Math.floor(a * f);
+      const sea = x.q - a;
+      if (a) { freight += a * airRate(market, r); h.arrived[x.s] = (h.arrived[x.s] || 0) + a; b.wh[x.s] = (b.wh[x.s] || 0) + a; }
+      if (sea) {
+        if (!b.prebook[x.id]) freight += sea * SEA_LATE;
+        b.sea["s" + x.id] = {s: x.s, q: sea, arrive: r + 1 + (port ? 1 : 0)};
+      }
+      h.lines.push(`${STYLES[x.s].name} (${x.q}) left the far factory: ${a ? a + " by air (here now)" : ""}${a && sea ? ", " : ""}${sea ? sea + " by sea (arrives round " + (r + 1 + (port ? 1 : 0)) + ")" : ""}.`);
+      delete b.pipe[x.id]; delete b.prebook[x.id];
+    });
+    if (sh) portNext(b, r).forEach(x => { if ((sh.book || {})[x.id] && !b.prebook[x.id]) { b.prebook[x.id] = true; freight += x.q * SEA_EARLY; } });
+    h.spend.freight = r2(freight); spent += freight;
+    b.cash = r2(b.cash - spent);
+    h.spentTotal = r2(spent);
+    if (h.squeeze) h.lines.unshift(`💸 Cash squeeze! The team planned to spend more than it had, so every order, promotion and air shipment was cut by ${h.squeeze}%.`);
+  });
+
+  // Factory shutdown: far orders still being made slip a round
+  if (crisisOn(market, "factory", r)) ids.forEach(bid => pipeList(brands[bid]).forEach(x => { if (x.route === "far" && x.ready > r) brands[bid].pipe[x.id].ready = x.ready + 1; }));
+
+  // 2) Arrivals (near factory and sea) land before stock moves
+  ids.forEach(bid => {
+    const b = brands[bid], h = H[bid];
+    pipeList(b).filter(x => x.route === "near" && x.ready <= r).forEach(x => { b.wh[x.s] = (b.wh[x.s] || 0) + x.q; h.arrived[x.s] = (h.arrived[x.s] || 0) + x.q; delete b.pipe[x.id]; });
+    Object.entries(b.sea).forEach(([id, x]) => { if (x.arrive <= r) { b.wh[x.s] = (b.wh[x.s] || 0) + x.q; h.arrived[x.s] = (h.arrived[x.s] || 0) + x.q; delete b.sea[id]; } });
+  });
+  // Warehouse leak
+  const leak = crisisOn(market, "leak", r);
+  if (leak && leak.from === r) ids.forEach(bid => {
+    const b = brands[bid], q = Math.floor(((b.wh || {})[leak.style] || 0) * 0.1);
+    if (q) { b.wh[leak.style] -= q; H[bid].lines.push(`💧 ${q} ${STYLES[leak.style].name.toLowerCase()}s were ruined by the leak.`); }
+  });
+
+  // 3) Warehouse moves stock
+  ids.forEach(bid => {
+    const b = brands[bid], h = H[bid], w = cur(bid, "warehouse");
+    if (!w) return;
+    STYLE_ORDER.forEach(s => {
+      const back = Math.min(int((w.back || {})[s]), b.shop[s] || 0);
+      if (back) { b.shop[s] -= back; b.wh[s] = (b.wh[s] || 0) + back; }
+    });
+    // Set stock aside for big orders the team has won
+    Object.entries(w.res || {}).forEach(([oid, q]) => {
+      const o = (market.orders || {})[oid];
+      if (!o || o.winner !== bid || o.status !== "won") return;
+      const have = (b.res[oid] || {}).q || 0;
+      const add = Math.min(int(q), b.wh[o.s] || 0, o.q - have);
+      if (add > 0) { b.wh[o.s] -= add; b.res[oid] = {s: o.s, q: have + add}; }
+    });
+    STYLE_ORDER.forEach(s => {
+      const floorLeft = SHOP_SPACE - sumObj(b.shop);
+      const toShop = Math.min(int((w.shop || {})[s]), b.wh[s] || 0, Math.max(0, floorLeft));
+      if (toShop) { b.wh[s] -= toShop; b.shop[s] = (b.shop[s] || 0) + toShop; b.launched[s] = true; }
+      const toOnl = Math.min(int((w.onl || {})[s]), b.wh[s] || 0);
+      if (toOnl) { b.wh[s] -= toOnl; b.onl[s] = (b.onl[s] || 0) + toOnl; b.launched[s] = true; }
+    });
+  });
+
+  // 4) Prices, delivery speed, promotion
+  ids.forEach(bid => {
+    const b = brands[bid], sp = last(bid, "shop"), op = last(bid, "online"), ds = last(bid, "designer");
+    STYLE_ORDER.forEach(s => {
+      if (sp && sp.price && sp.price[s] != null) b.shopPrice[s] = clampPrice(s, sp.price[s]);
+      if (op && op.price && op.price[s] != null) b.onlPrice[s] = clampPrice(s, op.price[s]);
+      if (!b.shopPrice[s]) b.shopPrice[s] = STYLES[s].price;
+      if (!b.onlPrice[s]) b.onlPrice[s] = STYLES[s].price;
+    });
+    if (op && typeof op.fast === "boolean") b.fast = op.fast;
+    if (crisisOn(market, "riders", r)) H[bid].fast = false; else H[bid].fast = !!b.fast;
+    if (ds && STYLES[ds.promoStyle]) b.promoStyle = ds.promoStyle;
+    if (!cur(bid, "designer")) { H[bid].promo = 0; H[bid].promoStyle = null; }
+  });
+
+  // 5) Big orders: award this round's bids
+  Object.entries(market.orders || {}).forEach(([oid, o]) => {
+    if (o.status !== "open" || o.round !== r) return;
+    const bids = [];
+    ids.forEach(bid => {
+      const op = cur(bid, "online");
+      const p = op && op.bids ? Number(op.bids[oid]) : 0;
+      if (p > 0 && p <= o.max) bids.push({bid, p: r2(p), rating: brands[bid].rating});
+    });
+    bids.sort((a, b) => a.p - b.p || b.rating - a.rating);
+    o.bids = {}; bids.forEach(x => o.bids[x.bid] = x.p);
+    if (bids.length) { o.status = "won"; o.winner = bids[0].bid; o.price = bids[0].p; H[bids[0].bid].won.push(oid); H[bids[0].bid].lines.push(`🤝 You won the big order: ${o.q} ${STYLES[o.s].name}s at ${money(o.price)} each, due by round ${o.deadline}.`); }
+    else o.status = "nobody";
+  });
+  // Deliver big orders that are fully set aside; late ones at the deadline
+  Object.entries(market.orders || {}).forEach(([oid, o]) => {
+    if (o.status !== "won") return;
+    const b = brands[o.winner], h = H[o.winner];
+    if (!b) return;
+    const got = (b.res[oid] || {}).q || 0;
+    if (got >= o.q || r >= o.deadline) {
+      const value = r2(got * o.price), del = got * slowRate(market, r);
+      b.cash = r2(b.cash + value - del);
+      h.sales.big = r2((h.sales.big || 0) + value);
+      h.costs.delivery = r2((h.costs.delivery || 0) + del);
+      delete b.res[oid];
+      if (got >= o.q) { o.status = "done"; h.delivered.push(oid); h.lines.push(`📦 Big order delivered on time: ${o.q} ${STYLES[o.s].name}s, +${money(value)}.`); }
+      else {
+        const pen = r2(o.q * o.price * LATE_PENALTY);
+        b.cash = r2(b.cash - pen);
+        h.costs.penalty = r2((h.costs.penalty || 0) + pen);
+        o.status = "late"; h.late.push(oid);
+        h.lines.push(`⏰ Big order late! Only ${got} of ${o.q} ${STYLES[o.s].name}s were set aside by the deadline. Penalty ${money(pen)}.`);
+      }
+    }
+  });
+
+  // 6) Customers
+  const gss = crisisOn(market, "gss", r);
+  const nB = ids.length;
+  STYLE_ORDER.forEach(s => {
+    const st = STYLES[s], trend = trendNow(market, s, r);
+    [["shop", SHOP_SHARE], ["onl", 1 - SHOP_SHARE]].forEach(([ch, share]) => {
+      const priceKey = ch === "shop" ? "shopPrice" : "onlPrice";
+      const sellers = ids.filter(bid => (brands[bid].collection[s] && brands[bid].launched[s]) || (brands[bid][ch][s] || 0) > 0);
+      if (!sellers.length) return;
+      const pull = {}, avgP = sellers.reduce((a, bid) => a + brands[bid][priceKey][s], 0) / sellers.length;
+      sellers.forEach(bid => {
+        const b = brands[bid], p = b[priceKey][s];
+        let x = Math.pow(st.price / p, 2.5) * (b.rating / START_RATING);
+        if (H[bid].promoStyle === s && H[bid].promo > 0) x *= 1 + PROMO_BOOST * Math.min(1, H[bid].promo / PROMO_MAX);
+        if (ch === "onl" && H[bid].fast) x *= 1.1;
+        if (gss && p > st.price * 0.8) x *= 0.4;
+        pull[bid] = x;
+      });
+      const totalPull = sellers.reduce((a, bid) => a + pull[bid], 0);
+      // The whole market: grows when prices are low, and with how many brands sell this style
+      let total = st.base * nB * TREND[trend].mult * share * (gss ? 1.5 : 1) * Math.pow(st.price / avgP, 1) * (0.9 + rng() * 0.2);
+      total *= Math.min(1, 0.5 + 0.5 * sellers.length / nB); // fewer sellers → a bit fewer shoppers overall
+      const want = {}, sold = {};
+      let walk = 0;
+      sellers.forEach(bid => {
+        want[bid] = Math.round(total * pull[bid] / totalPull);
+        const have = brands[bid][ch][s] || 0;
+        sold[bid] = Math.min(have, want[bid]);
+        walk += want[bid] - sold[bid];
+      });
+      walk = Math.round(walk * WALK_ON);
+      const walkIn = {};
+      sellers.slice().sort((a, b) => pull[b] - pull[a]).forEach(bid => {
+        if (!walk) return;
+        const left = (brands[bid][ch][s] || 0) - sold[bid];
+        const t = Math.min(left, walk);
+        if (t > 0) { sold[bid] += t; walkIn[bid] = t; walk -= t; }
+      });
+      sellers.forEach(bid => {
+        const b = brands[bid], h = H[bid], p = b[priceKey][s];
+        b[ch][s] = (b[ch][s] || 0) - sold[bid];
+        const k = ch + "_" + s;
+        h.sales[k] = {s, ch, want: want[bid], sold: sold[bid], walkIn: walkIn[bid] || 0, price: p, money: r2(sold[bid] * p), trend};
+        b.cash = r2(b.cash + sold[bid] * p);
+        if (ch === "onl" && sold[bid]) {
+          const d = sold[bid] * (h.fast ? DELIVERY_FAST : slowRate(market, r));
+          b.cash = r2(b.cash - d); h.costs.delivery = r2((h.costs.delivery || 0) + d);
+        }
+        const missed = want[bid] - (sold[bid] - (walkIn[bid] || 0));
+        if (b.collection[s] && b.launched[s] && missed > Math.max(10, want[bid] * 0.15)) {
+          if (!h.soldOut.includes(s)) h.soldOut.push(s);
+          h.sales[k].missed = missed;
+        }
+      });
+    });
+  });
+
+  // 7) Storage, loans, rating, totals
+  const space = warehouseSpace(market, r);
+  ids.forEach(bid => {
+    const b = brands[bid], h = H[bid];
+    STYLE_ORDER.forEach(s => ["wh", "shop", "onl"].forEach(k => { if (!b[k][s]) delete b[k][s]; }));
+    const stockAll = sumObj(allStock(b));
+    const inWh = sumObj(b.wh) + sumObj(b.onl) + Object.values(b.res).reduce((a, x) => a + ((x && x.q) || 0), 0);
+    const storage = r2(stockAll * STORAGE_COST), extra = r2(Math.max(0, inWh - space) * EXTRA_SPACE_COST);
+    h.costs.storage = storage; h.costs.extraSpace = extra;
+    if (extra) h.lines.push(`🏚️ The warehouse was over its space (${inWh} pieces, space for ${space}). Extra space cost ${money(extra)}.`);
+    b.cash = r2(b.cash - storage - extra);
+    if (b.loan > 0) { const i = r2(b.loan * LOAN_INTEREST); b.loan = r2(b.loan + i); h.costs.interest = i; }
+    if (b.cash < 0) { h.newLoan = r2(-b.cash); b.loan = r2(b.loan + h.newLoan); b.cash = 0; h.lines.push(`🏦 The wallet ran below $0, so the bank lent ${money(h.newLoan)} at 10% a round.`); }
+    // Rating
+    let dr = 0;
+    const offered = Object.keys(b.collection).length > 0;
+    if (!h.soldOut.length && !h.late.length && offered) dr += 2;
+    const onlSold = Object.values(h.sales).filter(x => x && x.ch === "onl").reduce((a, x) => a + x.sold, 0);
+    if (h.fast && onlSold > 0) dr += 1;
+    dr -= Math.min(6, 3 * h.soldOut.length);
+    dr -= 8 * h.late.length;
+    let units = 0, full = 0, paid = 0;
+    Object.values(h.sales).forEach(x => { if (x && x.s) { units += x.sold; full += x.sold * STYLES[x.s].price; paid += x.sold * x.price; } });
+    h.discount = full > 0 ? Math.round((1 - paid / full) * 100) : 0;
+    if (h.discount > 30) dr -= 2;
+    b.rating = Math.max(0, Math.min(100, b.rating + dr));
+    h.ratingChange = dr;
+    h.units = units;
+    h.revenue = r2(paid + (h.sales.big || 0));
+    h.cashAfter = b.cash; h.loan = b.loan; h.rating = b.rating;
+    h.stock = allStock(b);
+    // Running totals for the debrief
+    const t = b.totals;
+    t.units = (t.units || 0) + units;
+    t.revenue = r2((t.revenue || 0) + h.revenue);
+    t.soldOut = (t.soldOut || 0) + h.soldOut.length;
+    t.squeezes = (t.squeezes || 0) + (h.squeeze ? 1 : 0);
+    t.late = (t.late || 0) + h.late.length;
+    t.bigDone = (t.bigDone || 0) + h.delivered.length;
+    t.storage = r2((t.storage || 0) + storage + extra);
+    t.air = r2((t.air || 0) + (h.plan ? 0 : 0));
+    h.score = finalScore(b);
+  });
+
+  // 8) Next round: new crisis (random mode), forecast, big orders
+  const nextR = r + 1;
+  let crisisKey = null;
+  if (nextR <= maxR) {
+    crisisKey = maybeCrisis(market, nextR, game.meta.crisisMode, rng);
+    market.forecast = makeForecast(market, nextR, rng);
+    addBigOrders(market, nextR, maxR, rng);
+  }
+  // Brands that won no order and missed nothing get a tidy line
+  ids.forEach(bid => { if (!H[bid].lines.length) H[bid].lines.push("A quiet round – no orders, arrivals or problems."); });
+  return {brands, market, history: H, crisisKey, ended: r >= maxR};
+}
+
+function stockValue(b){ const st = allStock(b); return r2(Object.entries(st).reduce((a, [s, q]) => a + q * STYLES[s].far * LEFTOVER_VALUE, 0)); }
+function finalScore(b){ return Math.round(Math.max(0, b.cash - (b.loan || 0) + stockValue(b)) * b.rating / 100); }
+
+function money(n){ n = Number(n) || 0; const neg = n < 0; n = Math.abs(n); const s = n >= 100 ? Math.round(n).toLocaleString("en-US") : (Number.isInteger(n) ? String(n) : n.toFixed(2)); return (neg ? "−$" : "$") + s; }
+
+/* ======================= COMPUTER TEAM ======================= */
+// Sensible (not perfect) decisions for every role. Used for computer brands and the "computer helps" button.
+function expectedDemand(market, s, r, nBrands){ return STYLES[s].base * TREND[trendNow(market, s, r)].mult; }
+function botDecisions(b, market, r, maxR, nBrands, rng){
+  rng = rng || Math.random;
+  const out = {};
+  const fc = market.forecast || {};
+  const lvl = x => x === "hot" ? 2 : x === "normal" ? 1 : 0;
+  // Designer: keep the 3 styles that look best in 2 rounds (but don't churn)
+  const score = s => (fc[s] ? lvl(fc[s][1]) + lvl(fc[s][0]) * 0.5 : 1) * STYLES[s].base * (STYLES[s].price - STYLES[s].far);
+  const ranked = STYLE_ORDER.slice().sort((a, b2) => score(b2) - score(a));
+  const keep = Object.keys(b.collection || {}).filter(s => fc[s] && fc[s][1] !== "cold");
+  const coll = keep.slice(0, MAX_COLLECTION);
+  ranked.forEach(s => { if (coll.length < MAX_COLLECTION && !coll.includes(s) && r <= maxR - 2) coll.push(s); });
+  const collection = {}; (coll.length ? coll : Object.keys(b.collection)).forEach(s => collection[s] = true);
+  const hot = coll.slice().sort((a, b2) => lvl(trendNow(market, b2, r)) - lvl(trendNow(market, a, r)))[0];
+  out.designer = {round: r, collection, promo: b.cash > 20000 ? 2000 : 0, promoStyle: hot};
+  // Buyer: cover about 4 rounds of demand
+  const far = {}, near = {};
+  const pos = {};
+  STYLE_ORDER.forEach(s => pos[s] = (allStock(b)[s] || 0));
+  pipeList(b).forEach(x => pos[x.s] = (pos[x.s] || 0) + x.q);
+  Object.values(b.sea || {}).forEach(x => pos[x.s] = (pos[x.s] || 0) + x.q);
+  let budget = b.cash * 0.6;
+  coll.forEach(s => {
+    const d = expectedDemand(market, s, r, nBrands);
+    const fut = STYLES[s].base * (fc[s] ? (TREND[fc[s][1]].mult + TREND[fc[s][0]].mult) / 2 : 1);
+    if (r <= maxR - 3) {
+      const need = Math.round((fut * 3.5 - pos[s]) / 10) * 10;
+      if (need >= FAR_MIN && need * STYLES[s].far <= budget) { far[s] = need; budget -= need * STYLES[s].far; pos[s] += need; }
+    }
+    const nowHave = allStock(b)[s] || 0;
+    if (nowHave < d * 0.8 && r < maxR) {
+      const q = Math.max(NEAR_MIN, Math.round((d * 1.2 - nowHave) / 10) * 10);
+      if (q * STYLES[s].near <= budget) { near[s] = q; budget -= q * STYLES[s].near; }
+    }
+  });
+  out.buyer = {round: r, far, near};
+  // Shipping: book early, fly what is running low
+  const book = {}, air = {};
+  portNext(b, r).forEach(x => book[x.id] = true);
+  portNow(b, r).forEach(x => { const have = allStock(b)[x.s] || 0; if (have < expectedDemand(market, x.s, r, nBrands) * 0.5) air[x.id] = Math.round(x.q / 2); });
+  out.shipping = {round: r, book, air};
+  // Warehouse: top up shop and online, set aside big orders
+  const shop = {}, onl = {}, res = {};
+  const wh = Object.assign({}, b.wh || {});
+  const inArr = arrivingNow(b, r);
+  Object.keys(inArr).forEach(s => wh[s] = (wh[s] || 0) + inArr[s]);
+  Object.entries(market.orders || {}).forEach(([oid, o]) => {
+    if (o.status === "won" && o.winner === b._id) { const need = o.q - (((b.res || {})[oid] || {}).q || 0); const q = Math.min(need, wh[o.s] || 0); if (q > 0) { res[oid] = q; wh[o.s] -= q; } }
+  });
+  STYLE_ORDER.forEach(s => {
+    const d = expectedDemand(market, s, r, nBrands);
+    const ws = Math.max(0, Math.round(d * SHOP_SHARE * 1.3 - ((b.shop || {})[s] || 0)));
+    const wo = Math.max(0, Math.round(d * (1 - SHOP_SHARE) * 1.3 - ((b.onl || {})[s] || 0)));
+    const have = wh[s] || 0;
+    if (!have) return;
+    const k = Math.min(1, have / Math.max(1, ws + wo));
+    if (ws) shop[s] = Math.floor(ws * k);
+    if (wo) onl[s] = Math.floor(wo * k);
+  });
+  out.warehouse = {round: r, shop, onl, res, back: {}};
+  // Shop and online prices
+  const price = {};
+  STYLE_ORDER.forEach(s => {
+    const t = trendNow(market, s, r), u = STYLES[s].price;
+    let p = u * (t === "hot" ? 1.15 : t === "cold" ? 0.85 : 1) * (0.95 + rng() * 0.1);
+    const st = allStock(b)[s] || 0;
+    if (!(b.collection || {})[s] && st) p = u * 0.7;     // clearing a dropped style
+    price[s] = r2(Math.round(p * 2) / 2);
+  });
+  out.shop = {round: r, price: Object.assign({}, price)};
+  const bids = {};
+  Object.entries(market.orders || {}).forEach(([oid, o]) => {
+    if (o.status === "open" && o.round === r && rng() < 0.6) bids[oid] = r2(o.max * (0.8 + rng() * 0.15));
+  });
+  out.online = {round: r, price: Object.assign({}, price), fast: b.rating < 80, bids};
+  return out;
+}
+
+/* ======================= QR CODE ======================= */
+// A small QR code maker (byte mode, medium error correction, versions 1–10), so no outside library is needed.
+const QR = (() => {
+  const ECC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];   // error-correction codewords per block (level M)
+  const BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];        // number of blocks (level M)
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 255; };
+  const rawModules = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const dataCodewords = v => Math.floor(rawModules(v) / 8) - ECC[v] * BLOCKS[v];
+  function divisor(deg){ const r = new Array(deg).fill(0); r[deg - 1] = 1; let root = 1;
+    for (let i = 0; i < deg; i++) { for (let j = 0; j < deg; j++) { r[j] = mul(r[j], root); if (j + 1 < deg) r[j] ^= r[j + 1]; } root = mul(root, 2); } return r; }
+  function remainder(data, div){ const r = new Array(div.length).fill(0);
+    for (const b of data) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => r[i] ^= mul(c, f)); } return r; }
+  function alignPos(v, size){ if (v === 1) return []; const n = Math.floor(v / 7) + 2, step = Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2;
+    const r = [6]; for (let p = size - 7; r.length < n; p -= step) r.splice(1, 0, p); return r; }
+
+  function make(text){
+    const bytes = Array.from(new TextEncoder().encode(text));
+    let v = 1;
+    while (v <= 10 && 4 + (v < 10 ? 8 : 16) + bytes.length * 8 > dataCodewords(v) * 8) v++;
+    if (v > 10) throw new Error("Text too long for QR");
+    const bits = [], put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    const cap = dataCodewords(v) * 8;
+    put(0, Math.min(4, cap - bits.length));
+    put(0, (8 - bits.length % 8) % 8);
+    for (let p = 0xEC; bits.length < cap; p ^= 0xEC ^ 0x11) put(p, 8);
+    const data = []; for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+    const nb = BLOCKS[v], el = ECC[v], raw = Math.floor(rawModules(v) / 8), nShort = nb - raw % nb, shortLen = Math.floor(raw / nb);
+    const div = divisor(el), blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) {
+      const d = data.slice(k, k + shortLen - el + (i < nShort ? 0 : 1)); k += d.length;
+      const e = remainder(d, div); if (i < nShort) d.push(0); blocks.push(d.concat(e));
+    }
+    const words = [];
+    for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - el || j >= nShort) words.push(b[i]); });
+    const size = v * 4 + 17, mod = [], fn = [];
+    for (let y = 0; y < size; y++) { mod.push(new Array(size).fill(false)); fn.push(new Array(size).fill(false)); }
+    const set = (x, y, d) => { mod[y][x] = d; fn[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [size - 4, 3], [3, size - 4]].forEach(([cx, cy]) => {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+      }
+    });
+    const ap = alignPos(v, size), last = ap.length - 1;
+    ap.forEach((a, i) => ap.forEach((b, j) => {
+      if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) return;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(a + dx, b + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }));
+    const formatBits = mask => {
+      const d = (0 << 3) | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const b = ((d << 10) | r) ^ 0x5412, g = i => ((b >>> i) & 1) === 1;
+      for (let i = 0; i <= 5; i++) set(8, i, g(i));
+      set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8));
+      for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+      for (let i = 0; i < 8; i++) set(size - 1 - i, 8, g(i));
+      for (let i = 8; i < 15; i++) set(8, size - 15 + i, g(i));
+      set(8, size - 8, true);
+    };
+    formatBits(0);
+    if (v >= 7) {
+      let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+      const b = (v << 12) | r;
+      for (let i = 0; i < 18; i++) { const bit = ((b >>> i) & 1) === 1, a = size - 11 + i % 3, c = Math.floor(i / 3); set(a, c, bit); set(c, a, bit); }
+    }
+    let i = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+        const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+        if (!fn[y][x] && i < words.length * 8) { mod[y][x] = ((words[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; }
+      }
+    }
+    const masks = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+      (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+      (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+    const applyMask = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && masks[m](x, y)) mod[y][x] = !mod[y][x]; };
+    const penalty = () => {
+      let p = 0, dark = 0;
+      for (let a = 0; a < 2; a++) for (let y = 0; y < size; y++) {
+        let run = 1;
+        for (let x = 1; x <= size; x++) {
+          const cur = x < size ? (a ? mod[x][y] : mod[y][x]) : null, prev = a ? mod[x - 1][y] : mod[y][x - 1];
+          if (cur === prev) run++; else { if (run >= 5) p += run - 2; run = 1; }
+        }
+      }
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) { const c = mod[y][x]; if (c === mod[y][x + 1] && c === mod[y + 1][x] && c === mod[y + 1][x + 1]) p += 3; }
+      mod.forEach(r => r.forEach(c => { if (c) dark++; }));
+      p += Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+      return p;
+    };
+    let best = 0, bestP = Infinity;
+    for (let m = 0; m < 8; m++) { applyMask(m); formatBits(m); const p = penalty(); if (p < bestP) { bestP = p; best = m; } applyMask(m); }
+    applyMask(best); formatBits(best);
+    return mod;
+  }
+  function svg(text){
+    const m = make(text), n = m.length, q = 4;
+    let path = "";
+    m.forEach((row, y) => row.forEach((d, x) => { if (d) path += `M${x + q} ${y + q}h1v1h-1z`; }));
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="QR code to join the game"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#0b2f6b"/></svg>`;
+  }
+  return {make, svg};
+})();
+/* ======================= SETTINGS ======================= */
+// Paste your Firebase settings here (see brand-wars-setup.txt). Leave apiKey empty for Practice mode.
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCjM5wMeRgESaOXQzRq_pLtjzZtjSZziZw",
+  authDomain: "small-talk-gilppg.firebaseapp.com",
+  databaseURL: "https://small-talk-gilppg.firebaseio.com",
+  projectId: "small-talk-gilppg",
+  storageBucket: "small-talk-gilppg.firebasestorage.app",
+  messagingSenderId: "765353671064",
+  appId: "1:765353671064:web:699cfc82d2c0bcbd7193ed"
+};
+const KEEP_GAMES_DAYS = 3;     // games are deleted automatically this many days after they were made
+const RESULTS_EXTRA = 45;      // extra seconds each round to read last round's results
+const AUTO_END_SECONDS = 5;    // pause after the last student presses Ready
+
+/* ======================= HELPERS ======================= */
+const $ = s => document.querySelector(s);
+const app = $("#app");
+const arr = x => Array.isArray(x) ? x.filter(v => v != null) : (x ? Object.values(x).filter(v => v != null) : []);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+const S_ = s => STYLES[s];
+const sIcon = s => S_(s).icon + " " + S_(s).name;
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+function makeId(p){ return (p || "p") + Math.random().toString(36).slice(2, 10); }
+function makeCode(){ const L = "ABCDEFGHJKMNPQRSTUVWXYZ"; let s = ""; for (let i = 0; i < 4; i++) s += L[Math.floor(Math.random() * L.length)]; return s; }
+const clock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+const trendTag = t => `<span class="trend ${t}">${TREND[t].icon} ${TREND[t].name}</span>`;
+const roleName = r => ROLES[r].icon + " " + ROLES[r].name;
+
+/* ======================= DATABASE (Firebase or practice mode) ======================= */
+const useFirebase = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL && window.firebase);
+let DB;
+if (useFirebase) {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const fdb = firebase.database();
+  const at = path => path ? fdb.ref(path) : fdb.ref();
+  DB = {
+    get: async path => (await at(path).once("value")).val(),
+    set: (path, v) => at(path).set(v),
+    update: (path, obj) => at(path).update(obj),
+    push: (path, v) => at(path).push(v),
+    on(path, cb){ const ref = at(path); const h = s => cb(s.val()); ref.on("value", h); return () => ref.off("value", h); }
+  };
+} else {
+  const KEY = "brandwars-practice-db";
+  const subs = [];
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
+  const parts = path => path.split("/").filter(Boolean);
+  const getP = (o, path) => { for (const k of parts(path)) { if (o == null) return null; o = o[k]; } return o === undefined ? null : o; };
+  const setP = (o, path, v) => {
+    const ks = parts(path); let c = o;
+    for (let i = 0; i < ks.length - 1; i++) { if (c[ks[i]] == null || typeof c[ks[i]] !== "object") c[ks[i]] = {}; c = c[ks[i]]; }
+    if (v === null || v === undefined) delete c[ks[ks.length - 1]]; else c[ks[ks.length - 1]] = clone(v);
+  };
+  const notify = () => subs.slice().forEach(h => h());
+  const write = d => { localStorage.setItem(KEY, JSON.stringify(d)); setTimeout(notify, 0); };
+  window.addEventListener("storage", e => { if (e.key === KEY) notify(); });
+  DB = {
+    get: async path => clone(getP(read(), path)),
+    set: async (path, v) => { const d = read(); setP(d, path, v); write(d); },
+    update: async (path, obj) => { const d = read(); for (const k in obj) setP(d, (path ? path + "/" : "") + k, obj[k]); write(d); },
+    push: async (path, v) => { const d = read(); setP(d, path + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), v); write(d); },
+    on(path, cb){ const h = () => cb(clone(getP(read(), path))); subs.push(h); setTimeout(h, 0); return () => { const i = subs.indexOf(h); if (i >= 0) subs.splice(i, 1); }; }
+  };
+}
+$("#modeTag").textContent = useFirebase ? "Online game" : "Practice mode";
+const Keep = useFirebase ? localStorage : sessionStorage;
+function deviceKey(){ let k = Keep.getItem("bw-device"); if (!k) { k = "d" + Math.random().toString(36).slice(2) + Date.now().toString(36); Keep.setItem("bw-device", k); } return k; }
+const joinAddress = () => (location.host ? location.host + location.pathname : location.pathname.split("/").pop());
+const joinLink = code => location.href.split(/[?#]/)[0] + "?code=" + code;
+function showBigQR(code){
+  const o = document.createElement("div");
+  o.className = "qrOverlay";
+  o.innerHTML = `<div class="qrBig">${QR.svg(joinLink(code))}</div>
+    <div class="qrSide"><p>Scan with your phone camera<br>or go to <b>${esc(joinAddress())}</b></p><div class="code">${code}</div><button class="big ghost">Close</button></div>`;
+  o.onclick = () => o.remove();
+  document.body.appendChild(o);
+}
+
+/* ======================= TEAMS & SEATS ======================= */
+const brandIds = g => Object.keys(g.brands || {}).sort();
+const playersOf = (g, bid) => Object.entries(g.players || {}).filter(([, p]) => p.brand === bid).sort((a, b) => (a[1].joined || 0) - (b[1].joined || 0));
+// Which roles each student in a team plays. Fewer than 6 students → roles are merged.
+function seatsFor(g, bid){
+  const ps = playersOf(g, bid), out = {};
+  if (!ps.length) return out;
+  const seats = SEATS[Math.min(6, ps.length)].map(x => x.slice());
+  const free = seats.map((_, i) => i);
+  const first = ps.slice(0, 6), extra = ps.slice(6);
+  const left = [];
+  first.forEach(([pid, p]) => {
+    const i = free.find(k => seats[k].includes(p.role));
+    if (i != null) { out[pid] = seats[i]; free.splice(free.indexOf(i), 1); } else left.push(pid);
+  });
+  left.forEach(pid => { const i = free.shift(); out[pid] = seats[i]; });
+  extra.forEach(([pid, p], i) => { const owner = first.find(([, q]) => q.role === p.role) || first[i % first.length]; out[pid] = out[owner[0]]; });
+  return out;
+}
+const humansIn = (g, bid) => playersOf(g, bid).map(([pid]) => pid);
+const isBotBrand = (g, bid) => !!(g.brands[bid] || {}).bot && !playersOf(g, bid).length;
+const readyCount = (g, bid) => { const r = g.meta.round, rd = (g.ready || {})[bid] || {}; const hs = humansIn(g, bid); return {n: hs.filter(pid => rd[pid] === r).length, of: hs.length}; };
+function activeCrises(g, r){ return Object.values((g.market || {}).crises || {}).filter(c => c.from <= r && c.until >= r); }
+function crisisBanner(g){
+  return activeCrises(g, g.meta.round).map(c => { const k = CRISES[c.id];
+    return `<div class="crisis"><div class="ic">${k.icon}</div><div><b>Crisis: ${k.title}</b><span>${esc(crisisText(c))}${c.until > c.from ? ` <i>(rounds ${c.from}–${c.until})</i>` : ""}</span></div></div>`; }).join("");
+}
+function scoreboardHTML(g, myBid){
+  const rows = brandIds(g).map(bid => { const b = g.brands[bid]; return {bid, name: b.name, cash: b.cash, loan: b.loan || 0, rating: b.rating, score: finalScore(b), bot: isBotBrand(g, bid)}; }).sort((a, b) => b.score - a.score);
+  return `<div class="scroll"><table><tr><th>#</th><th>Brand</th><th class="num">Money</th><th class="num">Rating</th><th class="num">Score so far</th></tr>
+    ${rows.map((x, i) => `<tr class="${x.bid === myBid ? "me" : ""}"><td>${i + 1}</td><td>${x.bot ? "🤖 " : ""}${esc(x.name)}</td><td class="num">${money(x.cash - x.loan)}${x.loan ? ` <span class="pill red">loan</span>` : ""}</td><td class="num">${x.rating}</td><td class="num"><b>${money(x.score)}</b></td></tr>`).join("")}</table></div>
+    <p class="muted">Score = (money − loans + leftover stock at 30% of far-factory cost) × rating ÷ 100.</p>`;
+}
+
+/* ======================= LECTURER PIN ======================= */
+const pinValid = pin => /^[A-Za-z0-9_-]{6,40}$/.test(pin);
+const PinStore = {
+  get(){ let v = ""; try { v = sessionStorage.getItem("bw-pin") || localStorage.getItem("bw-pin") || ""; } catch(e){} return v; },
+  set(pin, remember){ try { sessionStorage.setItem("bw-pin", pin); if (remember) localStorage.setItem("bw-pin", pin); else localStorage.removeItem("bw-pin"); } catch(e){} },
+  remembered(){ try { return !!localStorage.getItem("bw-pin"); } catch(e){ return false; } },
+  forget(){ try { sessionStorage.removeItem("bw-pin"); localStorage.removeItem("bw-pin"); } catch(e){} }
+};
+async function checkPin(pin){
+  if (!pinValid(pin)) return false;
+  try { await DB.set("vault/" + pin + "/lastUsed", Date.now()); return true; } catch(e){ return false; }
+}
+async function cleanUpOldGames(pin){
+  try {
+    const list = (await DB.get("vault/" + pin + "/games")) || {}, cutoff = Date.now() - KEEP_GAMES_DAYS * 864e5, upd = {};
+    Object.keys(list).forEach(c => { if (!(list[c] > cutoff)) { upd["games/" + c] = null; upd["vault/" + pin + "/games/" + c] = null; } });
+    if (Object.keys(upd).length) await DB.update("", upd);
+  } catch(e){}
+}
+
+/* ======================= HOME ======================= */
+let unsub = null;
+function stopListening(){ if (unsub) { unsub(); unsub = null; } }
+function home(){
+  stopListening();
+  Keep.removeItem("bw-teacher"); Keep.removeItem("bw-player");
+  app.className = "";
+  app.innerHTML = `
+    <div class="card center">
+      <h2 style="font-size:22px">Run a clothing brand – as a team</h2>
+      <p class="muted">Your team of up to 6 runs a Singapore fashion brand. Each of you owns one part of the supply chain:
+      design, buying, shipping, warehouse, shop or online. Rival teams sell to the same customers.
+      Talk to your team, or your clothes end up in the wrong place at the wrong time!</p>
+    </div>
+    <button class="big" id="goStudent">🙋 I'm a student – join a game</button>
+    <div style="height:12px"></div>
+    <button class="big ghost" id="goTeacher">🧑‍🏫 I'm the lecturer – start a game</button>
+    ${useFirebase ? "" : `<div class="notice yellow" style="margin-top:16px"><b>Practice mode.</b> The game only works in browser tabs on this computer.
+      Open one tab as the lecturer and others as students to try it. To play on students' phones, add your Firebase settings (see the setup file).</div>`}`;
+  $("#goStudent").onclick = () => studentJoin();
+  $("#goTeacher").onclick = teacherSetup;
+}
+
+/* ======================= LECTURER ======================= */
+const T = {auto: localStorage.getItem("bw-auto") !== "off", view: null, tab: "now", timer: null, settling: false, ending: null, confirmEnd: false};
+
+function teacherSetup(){
+  app.className = "";
+  app.innerHTML = `
+    <div id="setupErr" class="notice red hidden"></div>
+    <div class="card">
+      <h2>Start a new game</h2>
+      ${useFirebase ? `<label for="pin">Lecturer PIN</label>
+      <input type="password" id="pin" autocomplete="off" maxlength="40" value="${esc(PinStore.get())}">
+      <label class="toggle"><input type="checkbox" id="rememberPin" ${PinStore.remembered() ? "checked" : ""}> Remember the PIN on this computer (not on a shared computer)</label>` : ""}
+      <label>How many teams (brands)?</label>
+      <div class="chips" id="nTeams">${[2, 3, 4, 5, 6].map(n => `<button data-n="${n}" class="${n === 4 ? "on" : ""}">${n} teams</button>`).join("")}</div>
+      <label for="rounds">How many rounds? (1 round = 1 month)</label>
+      <input type="number" id="rounds" value="10" min="6" max="12">
+      <label>Time for each round</label>
+      <div class="choice" id="limitChoice">
+        <button data-limit="180"><b>3 minutes</b>Fast</button>
+        <button data-limit="300" class="on"><b>5 minutes</b>Recommended</button>
+        <button data-limit="480"><b>8 minutes</b>First game / lots of talking</button>
+      </div>
+      <label>Crisis cards</label>
+      <div class="choice" id="crisisChoice">
+        <button data-cm="random" class="on"><b>Random</b>One every 2–3 rounds</button>
+        <button data-cm="manual"><b>By hand</b>You play them yourself</button>
+        <button data-cm="off"><b>Off</b>No crises</button>
+      </div>
+      <p class="muted">A round ends when every student presses Ready, or when time runs out. 10 rounds of 5 minutes take about an hour.</p>
+      <button class="big" id="create">Create game</button>
+    </div>
+    <div class="card">
+      <h2>Open a game you already started</h2>
+      <div class="row"><input type="text" id="reopen" maxlength="4" autocomplete="off" class="grow" style="text-transform:uppercase;letter-spacing:4px;width:auto" placeholder="Code">
+      <button class="ghost" id="reopenBtn">Open</button></div>
+      <div id="reErr" class="notice red hidden"></div>
+    </div>
+    <button class="ghost" id="back">← Back</button>`;
+  $("#back").onclick = home;
+  let nTeams = 4, limit = 300, cm = "random";
+  app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { nTeams = +b.dataset.n; app.querySelectorAll("[data-n]").forEach(x => x.classList.toggle("on", x === b)); });
+  app.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { limit = +b.dataset.limit; app.querySelectorAll("[data-limit]").forEach(x => x.classList.toggle("on", x === b)); });
+  app.querySelectorAll("[data-cm]").forEach(b => b.onclick = () => { cm = b.dataset.cm; app.querySelectorAll("[data-cm]").forEach(x => x.classList.toggle("on", x === b)); });
+  const showErr = msg => { const e = $("#setupErr"); e.innerHTML = msg; e.classList.toggle("hidden", !msg); if (msg) window.scrollTo(0, 0); };
+  const pinOk = async () => {
+    if (!useFirebase) return true;
+    const pin = $("#pin").value.trim();
+    if (!(await checkPin(pin))) { PinStore.forget(); showErr("That lecturer PIN isn't right. It must match <b>lecturerPin</b> in Firebase exactly."); return false; }
+    PinStore.set(pin, $("#rememberPin").checked); showErr(""); return true;
+  };
+  $("#reopenBtn").onclick = async () => {
+    if (!(await pinOk())) return;
+    const code = $("#reopen").value.trim().toUpperCase();
+    const meta = code.length === 4 ? await DB.get("games/" + code + "/meta") : null;
+    if (!meta) { $("#reErr").textContent = "We couldn't find a game with that code."; $("#reErr").classList.remove("hidden"); return; }
+    Keep.setItem("bw-teacher", code); teacherRun(code);
+  };
+  $("#create").onclick = async () => {
+    $("#create").disabled = true;
+    const ok = await pinOk();
+    if ($("#create")) $("#create").disabled = false;
+    if (!ok) return;
+    const rounds = Math.max(6, Math.min(12, parseInt($("#rounds").value) || 10));
+    let code = makeCode();
+    for (let i = 0; i < 5 && await DB.get("games/" + code + "/meta"); i++) code = makeCode();
+    const now = Date.now();
+    const brands = {};
+    for (let i = 1; i <= nTeams; i++) brands["b" + i] = newBrand("Team " + i, false);
+    const game = {meta: {created: now, phase: "lobby", round: 0, maxRounds: rounds, timeLimit: limit, crisisMode: cm, nBrands: nTeams}, brands, market: newMarket(rounds, Math.random)};
+    try {
+      if (useFirebase) {
+        const pin = PinStore.get();
+        await DB.update("", {["vault/" + pin + "/games/" + code]: now, ["games/" + code]: game});
+        cleanUpOldGames(pin);
+      } else await DB.set("games/" + code, game);
+    } catch (err) { showErr(`Couldn't create the game. The database said: <b>${esc(err && err.message || err)}</b>`); return; }
+    Keep.setItem("bw-teacher", code); teacherRun(code);
+  };
+}
+
+function teacherRun(code){
+  stopListening();
+  app.className = "wide";
+  T.code = code;
+  unsub = DB.on("games/" + code, g => {
+    if (!g || !g.meta) { app.innerHTML = `<div class="card">This game no longer exists.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    T.game = g;
+    autoCheck(g);
+    teacherRender(g);
+  });
+}
+
+// Settle the round on the lecturer's screen
+async function settleNow(expectRound){
+  if (T.settling) return;
+  T.settling = true;
+  try {
+    const g = await DB.get("games/" + T.code);
+    if (!g || g.meta.phase !== "play" || g.meta.round !== expectRound) return;
+    const r = g.meta.round, ids = brandIds(g);
+    const dec = clone(g.dec || {});
+    ids.forEach(bid => {
+      if (isBotBrand(g, bid)) { const b = clone(g.brands[bid]); b._id = bid; dec[bid] = botDecisions(b, g.market, r, g.meta.maxRounds, ids.length); }
+    });
+    const res = settleRound({meta: g.meta, brands: g.brands, market: g.market, dec});
+    const upd = {};
+    Object.keys(res.brands).forEach(bid => { delete res.brands[bid]._id; });
+    upd.brands = clone(res.brands);
+    upd.market = clone(res.market);
+    upd["history/r" + r] = clone(res.history);
+    upd.ready = null;
+    if (res.ended) { upd["meta/phase"] = "ended"; upd["meta/deadline"] = null; }
+    else { upd["meta/round"] = r + 1; upd["meta/deadline"] = Date.now() + ((g.meta.timeLimit || 300) + RESULTS_EXTRA) * 1000; upd["meta/paused"] = null; }
+    await DB.update("games/" + T.code, upd);
+  } catch (e) { alert("Something went wrong ending the round: " + (e && e.message || e)); }
+  finally { T.settling = false; }
+}
+function allReady(g){
+  const ids = brandIds(g).filter(bid => !isBotBrand(g, bid));
+  const people = ids.reduce((a, bid) => a + humansIn(g, bid).length, 0);
+  return people > 0 && ids.every(bid => { const c = readyCount(g, bid); return c.n >= c.of; });
+}
+function autoCheck(g){
+  if (g.meta.phase !== "play" || g.meta.paused) { if (T.timer) { clearTimeout(T.timer.t); T.timer = null; } return; }
+  const ok = T.auto && allReady(g);
+  if (!ok) { if (T.timer) { clearTimeout(T.timer.t); T.timer = null; } return; }
+  if (T.timer && T.timer.round === g.meta.round) return;
+  const r = g.meta.round;
+  T.timer = {round: r, at: Date.now() + AUTO_END_SECONDS * 1000, t: setTimeout(() => { T.timer = null; if (T.game && allReady(T.game)) settleNow(r); }, AUTO_END_SECONDS * 1000)};
+}
+// Time limit (runs on the lecturer's screen)
+setInterval(() => {
+  const g = T.game;
+  if (!g || !T.code || g.meta.phase !== "play" || g.meta.paused || !g.meta.deadline || Date.now() < g.meta.deadline) return;
+  if (T.ending === g.meta.round) return;
+  T.ending = g.meta.round;
+  settleNow(g.meta.round);
+}, 1000);
+function tickClocks(){
+  document.querySelectorAll("[data-deadline]").forEach(el => {
+    const g = T.game || (V && V.g);
+    if (g && g.meta.paused) { el.textContent = "⏸️ Paused"; el.classList.remove("urgent"); return; }
+    const left = +el.dataset.deadline - Date.now();
+    el.textContent = left > 0 ? "⏱️ " + clock(left) + " left" : "⏱️ Time's up!";
+    el.classList.toggle("urgent", left < 30000);
+  });
+  document.querySelectorAll("[data-autonote]").forEach(el => {
+    if (T.timer) { el.className = "notice green"; el.textContent = "✅ Everyone is ready! The round ends in " + Math.max(0, Math.ceil((T.timer.at - Date.now()) / 1000)) + " s…"; }
+    else el.className = "hidden";
+  });
+}
+setInterval(tickClocks, 250);
+
+function teacherRender(g){
+  const m = g.meta, code = T.code;
+  if (m.phase === "lobby") return teacherLobby(g);
+  if (T.view) return teacherBrandView(g, T.view);
+  const r = m.round, ids = brandIds(g);
+  const lastR = m.phase === "ended" ? r : r - 1;
+  let top;
+  if (m.phase === "play") {
+    top = `<div class="card">
+      <div class="row">
+        <button class="joinBox" id="bigQR"><div class="qrMini">${QR.svg(joinLink(code))}</div><div><span>Late? Join at <b>${esc(joinAddress())}</b></span><div class="code small">${code}</div></div></button>
+        <div class="grow"><h2 style="margin:0;font-size:22px">Round ${r} of ${m.maxRounds}</h2>
+          ${m.deadline ? `<div class="clock" data-deadline="${m.deadline}" style="display:inline-block;margin:6px 0 0"></div>` : ""}</div>
+        <div class="row">
+          <button class="ghost small" id="pause">${m.paused ? "▶ Resume" : "⏸ Pause"}</button>
+          <button class="ghost small" id="addTime">+1 minute</button>
+          <button class="small" id="endRound" ${T.settling ? "disabled" : ""}>${T.confirmEnd ? "Yes, end round " + r : "End round " + r + " now ▶"}</button>
+        </div>
+      </div>
+      ${T.confirmEnd ? `<div class="notice yellow">Not everyone is ready. Roles that haven't decided will do nothing this round (prices stay the same). Press again to end the round.</div>` : ""}
+      <div data-autonote="1" class="hidden"></div>
+      <label class="toggle"><input type="checkbox" id="autoChk" ${T.auto ? "checked" : ""}> End the round automatically when every student has pressed Ready</label>
+    </div>
+    ${crisisBanner(g)}
+    <div class="card"><h2>Play a crisis card</h2>
+      <p class="muted" style="margin-top:-6px">It starts straight away in round ${r}. ${m.crisisMode === "random" ? "Random cards are also on." : m.crisisMode === "off" ? "Random cards are off." : ""}</p>
+      <div class="chips">${CRISIS_ORDER.map(id => `<button data-crisis="${id}" title="${esc(CRISES[id].text)}">${CRISES[id].icon} ${CRISES[id].title}</button>`).join("")}</div>
+    </div>`;
+  } else {
+    const rows = ids.map(bid => ({bid, b: g.brands[bid], score: finalScore(g.brands[bid])})).sort((a, b) => b.score - a.score);
+    top = `<div class="card center"><h2 style="font-size:24px">🏁 Game over!</h2>
+      ${rows[0] ? `<p style="font-size:20px">🏆 Winner: <b>${esc(rows[0].b.name)}</b> with a score of ${money(rows[0].score)}</p>` : ""}</div>`;
+  }
+  app.innerHTML = top + `
+    <div class="card">
+      <div class="chips" style="margin:0 0 12px">
+        <button data-ttab="now" class="${T.tab === "now" ? "on" : ""}">Teams</button>
+        <button data-ttab="score" class="${T.tab === "score" ? "on" : ""}">Scoreboard</button>
+        <button data-ttab="debrief" class="${T.tab === "debrief" ? "on" : ""}">Debrief charts</button>
+        <button data-ttab="market" class="${T.tab === "market" ? "on" : ""}">Market & trends</button>
+      </div>
+      ${T.tab === "now" ? teamCards(g) : T.tab === "score" ? scoreboardHTML(g) + (lastR >= 1 ? roundTable(g, lastR) : "") : T.tab === "debrief" ? debriefHTML(g) : marketTeacher(g)}
+    </div>
+    <div class="row">
+      <button class="ghost small" id="quit">Leave this game</button>
+      ${useFirebase ? `<button class="ghost small" id="lockPin">🔒 Lock (ask for PIN again)</button>` : ""}
+      <button class="small danger" id="delGame">Delete this game</button>
+      ${m.phase === "ended" ? `<button class="small" id="again">Start a new game</button>` : ""}
+    </div>`;
+  wireTeacher(g);
+}
+function wireTeacher(g){
+  const code = T.code, m = g.meta;
+  app.querySelectorAll("[data-ttab]").forEach(b => b.onclick = () => { T.tab = b.dataset.ttab; teacherRender(T.game); });
+  app.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { T.view = b.dataset.view; teacherRender(T.game); });
+  if ($("#bigQR")) $("#bigQR").onclick = () => showBigQR(code);
+  if ($("#autoChk")) $("#autoChk").onchange = e => { T.auto = e.target.checked; localStorage.setItem("bw-auto", T.auto ? "on" : "off"); autoCheck(T.game); };
+  if ($("#pause")) $("#pause").onclick = async () => {
+    if (m.paused) await DB.update("games/" + code, {"meta/paused": null, "meta/deadline": Date.now() + (m.left || 60000)});
+    else await DB.update("games/" + code, {"meta/paused": true, "meta/left": Math.max(5000, (m.deadline || Date.now()) - Date.now())});
+  };
+  if ($("#addTime")) $("#addTime").onclick = async () => {
+    if (m.paused) await DB.update("games/" + code, {"meta/left": (m.left || 0) + 60000});
+    else await DB.update("games/" + code, {"meta/deadline": Math.max(Date.now(), m.deadline || 0) + 60000});
+  };
+  if ($("#endRound")) $("#endRound").onclick = () => {
+    if (!allReady(g) && !T.confirmEnd) { T.confirmEnd = true; teacherRender(T.game); return; }
+    T.confirmEnd = false; settleNow(m.round);
+  };
+  app.querySelectorAll("[data-crisis]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.crisis;
+    if (!confirm(`Play "${CRISES[id].title}" now? ${CRISES[id].text.replace("{style}", "a style")}`)) return;
+    const market = clone(g.market);
+    startCrisis(market, id, m.round, Math.random);
+    await DB.update("games/" + code, {"market/crises": market.crises});
+  });
+  $("#quit").onclick = home;
+  if ($("#lockPin")) $("#lockPin").onclick = () => { PinStore.forget(); home(); };
+  $("#delGame").onclick = async () => {
+    if (!confirm("Delete this game? Every team and result is removed and the code stops working. This can't be undone.")) return;
+    stopListening();
+    try {
+      if (useFirebase) await DB.update("", {["games/" + code]: null, ["vault/" + PinStore.get() + "/games/" + code]: null});
+      else await DB.set("games/" + code, null);
+      home();
+    } catch (err) { alert("Couldn't delete the game: " + err.message); teacherRun(code); }
+  };
+  if ($("#again")) $("#again").onclick = teacherSetup;
+  app.querySelectorAll("[data-kick]").forEach(b => b.onclick = async () => {
+    const pid = b.dataset.kick, p = (g.players || {})[pid];
+    if (!p || !confirm(`Remove ${p.name} from the game? Their roles go to the rest of the team.`)) return;
+    await DB.set("games/" + code + "/players/" + pid, null);
+  });
+  app.querySelectorAll("[data-unlock]").forEach(b => b.onclick = async () => { await DB.set("games/" + code + "/players/" + b.dataset.unlock + "/key", null); });
+  tickClocks();
+}
+
+function teacherLobby(g){
+  const code = T.code, ids = brandIds(g), players = g.players || {};
+  const nPeople = Object.keys(players).length;
+  app.innerHTML = `
+    <div class="card"><div class="lobbyJoin">
+      <div class="qrBox">${QR.svg(joinLink(code))}</div>
+      <div class="grow center">
+        <p style="margin:0;font-size:18px"><b>Scan the QR code</b> with your phone camera to join</p>
+        <p class="muted" style="margin:6px 0">or go to <b>${esc(joinAddress())}</b>, tap <b>Join a game</b> and type the code</p>
+        <div class="code">${code}</div>
+        <button class="ghost small" id="bigQR">⛶ Show QR code full screen</button>
+      </div></div></div>
+    <div class="card">
+      <h2>Teams (${nPeople} student${nPeople === 1 ? "" : "s"} joined)</h2>
+      <p class="muted" style="margin-top:-6px">Students choose a team and a role. Teams with fewer than 6 students share roles automatically. An empty team can be played by the computer.</p>
+      <div class="groups">${ids.map(bid => {
+        const b = g.brands[bid], ps = playersOf(g, bid);
+        return `<div class="gcard ${b.bot && !ps.length ? "bot" : ""}">
+          <div class="ghead"><b>${b.bot && !ps.length ? "🤖 " : ""}${esc(b.name)}</b><span class="pill blue">${ps.length}/6</span></div>
+          <div class="names" style="margin:8px 0">${ps.map(([pid, p]) => `<span>${p.role ? ROLES[p.role].icon + " " : ""}${esc(p.name)} <button class="tiny ghost" data-kick="${pid}" title="Remove">✕</button></span>`).join("") || '<span class="muted">Nobody yet</span>'}</div>
+          ${ps.length ? "" : `<label class="toggle"><input type="checkbox" data-bot="${bid}" ${b.bot ? "checked" : ""}> Computer plays this team</label>`}
+        </div>`; }).join("")}</div>
+      <div class="row">
+        <button id="start" ${nPeople ? "" : "disabled"}>▶ Start game</button>
+        <span class="muted">Empty teams that the computer doesn't play are left out when you start.</span>
+      </div>
+    </div>
+    <button class="ghost small" id="quit">Leave this game</button>`;
+  $("#bigQR").onclick = () => showBigQR(code);
+  $("#quit").onclick = home;
+  app.querySelectorAll("[data-bot]").forEach(c => c.onchange = async () => { await DB.set("games/" + code + "/brands/" + c.dataset.bot + "/bot", c.checked); });
+  app.querySelectorAll("[data-kick]").forEach(b => b.onclick = async () => { await DB.set("games/" + code + "/players/" + b.dataset.kick, null); });
+  $("#start").onclick = async () => {
+    const latest = await DB.get("games/" + code);
+    const upd = {"meta/phase": "play", "meta/round": 1, "meta/deadline": Date.now() + (latest.meta.timeLimit || 300) * 1000};
+    brandIds(latest).forEach(bid => { if (!playersOf(latest, bid).length && !latest.brands[bid].bot) upd["brands/" + bid] = null; });
+    await DB.update("games/" + code, upd);
+  };
+}
+
+function teamCards(g){
+  const r = g.meta.round;
+  return `<div class="groups">${brandIds(g).map(bid => {
+    const b = g.brands[bid], bot = isBotBrand(g, bid), c = readyCount(g, bid), seats = seatsFor(g, bid), rd = (g.ready || {})[bid] || {};
+    return `<div class="gcard ${bot ? "bot" : ""}">
+      <div class="ghead"><b>${bot ? "🤖 " : ""}${esc(b.name)}</b><span class="pill ${b.rating >= 70 ? "green" : b.rating >= 50 ? "yellow" : "red"}">★ ${b.rating}</span></div>
+      <div class="muted">Money ${money(b.cash - (b.loan || 0))} · Score ${money(finalScore(b))}</div>
+      ${bot ? `<p class="muted">Played by the computer.</p>` : `
+      <div class="gbar"><i style="width:${c.of ? c.n / c.of * 100 : 0}%"></i></div>
+      <div class="muted small">${c.n} of ${c.of} ready</div>
+      <div class="names" style="margin:8px 0">${playersOf(g, bid).map(([pid, p]) => `<span class="${rd[pid] === r ? "ok" : ""}">${rd[pid] === r ? "✓" : "…"} ${esc(p.name)} <small>${(seats[pid] || []).map(x => ROLES[x].icon).join("")}</small>
+        <button class="tiny ghost" data-unlock="${pid}" title="Let this student log in on another phone">${p.key ? "🔓" : "🔑"}</button></span>`).join("")}</div>`}
+      <button class="ghost small" data-view="${bid}">Open team (chat, decisions, stock)</button>
+    </div>`; }).join("")}</div>
+    <p class="muted">✓ = pressed Ready. 🔓 lets a student move to another phone. Roles shown as icons: ${ROLE_ORDER.map(roleName).join(" · ")}.</p>`;
+}
+
+function roundTable(g, r){
+  const h = (g.history || {})["r" + r] || {};
+  return `<h3>What happened in round ${r}</h3><div class="scroll"><table><tr><th>Brand</th><th class="num">Pieces sold</th><th class="num">Sales</th><th class="num">Spent</th><th>Sold out</th><th class="num">Cash squeeze</th><th class="num">Rating</th></tr>
+    ${brandIds(g).filter(bid => h[bid]).map(bid => { const x = h[bid];
+      return `<tr><td>${esc(g.brands[bid].name)}</td><td class="num">${x.units || 0}</td><td class="num">${money(x.revenue || 0)}</td><td class="num">${money(x.spentTotal || 0)}</td>
+      <td>${arr(x.soldOut).map(s => S_(s).icon).join(" ") || "–"}</td><td class="num ${x.squeeze ? "bad" : ""}">${x.squeeze ? "−" + x.squeeze + "%" : "–"}</td>
+      <td class="num">${x.rating} <span class="${x.ratingChange >= 0 ? "good" : "bad"}">(${x.ratingChange >= 0 ? "+" : ""}${x.ratingChange})</span></td></tr>`; }).join("")}</table></div>`;
+}
+
+function marketTeacher(g){
+  const r = g.meta.phase === "ended" ? g.meta.round : g.meta.round;
+  const orders = Object.entries((g.market || {}).orders || {});
+  return `<h3>Trends (only Designers see the forecast)</h3>
+    <div class="scroll"><table><tr><th>Style</th><th>Now</th><th>Next round</th><th>In 2 rounds</th></tr>
+    ${STYLE_ORDER.map(s => `<tr><td class="styleCell">${sIcon(s)}</td><td>${trendTag(trendNow(g.market, s, r))}</td><td>${trendTag(trendNow(g.market, s, r + 1))}</td><td>${trendTag(trendNow(g.market, s, r + 2))}</td></tr>`).join("")}</table></div>
+    <p class="muted">These are the real trends. Students' forecast is right about 7 times in 10.</p>
+    <h3>Big orders</h3>
+    ${orders.length ? `<div class="scroll"><table><tr><th>Customer</th><th>Order</th><th>Due</th><th>Status</th></tr>
+    ${orders.map(([oid, o]) => `<tr><td>${esc(o.who)}</td><td>${o.q} ${sIcon(o.s)} (max ${money(o.max)})</td><td>Round ${o.deadline}</td>
+      <td>${o.status === "open" ? "Bidding" : o.status === "nobody" ? "No bids" : esc((g.brands[o.winner] || {}).name || "?") + " at " + money(o.price) + " – " + ({won: "in progress", done: "delivered ✓", late: "late ✗"}[o.status] || o.status)}</td></tr>`).join("")}</table></div>` : `<p class="muted">None yet.</p>`}`;
+}
+
+function teacherBrandView(g, bid){
+  const b = g.brands[bid];
+  if (!b) { T.view = null; return teacherRender(g); }
+  const r = g.meta.round, dec = (g.dec || {})[bid] || {}, seats = seatsFor(g, bid);
+  const chat = Object.values((g.chat || {})[bid] || {}).sort((a, x) => a.at - x.at).slice(-60);
+  const st = allStock(b);
+  app.innerHTML = `
+    <div class="card"><div class="row between"><h2 style="margin:0;font-size:22px">${esc(b.name)}</h2><button class="ghost" id="back">← All teams</button></div>
+      <div class="stats" style="margin-top:10px">
+        <div class="stat"><span>Money</span><b>${money(b.cash)}</b></div>
+        <div class="stat"><span>Loan</span><b class="${b.loan ? "bad" : ""}">${money(b.loan || 0)}</b></div>
+        <div class="stat"><span>Rating</span><b>${b.rating}</b></div>
+        <div class="stat"><span>Score so far</span><b>${money(finalScore(b))}</b></div>
+      </div></div>
+    <div class="card"><h2>Who plays what</h2>
+      <div class="names">${playersOf(g, bid).map(([pid, p]) => `<span>${esc(p.name)}: ${(seats[pid] || []).map(roleName).join(", ")}</span>`).join("") || '<span class="muted">Computer team</span>'}</div></div>
+    <div class="card"><h2>Decisions this round</h2>
+      <div class="scroll"><table><tr><th>Role</th><th>Status</th><th>Summary</th></tr>
+      ${ROLE_ORDER.map(role => { const d = dec[role], now = d && d.round === r; return `<tr><td>${roleName(role)}</td><td>${now ? '<span class="pill green">decided</span>' : '<span class="pill yellow">not yet</span>'}</td><td class="small">${now ? esc(decSummary(role, d)) : ""}</td></tr>`; }).join("")}</table></div>
+      ${(() => { const p = spendPlan(b, dec, g.market, r); return `<p class="muted">Planned spending: ${money(p.total)} of ${money(b.cash)} ${p.total > b.cash ? '<b class="bad">– cash squeeze coming!</b>' : ""}</p>`; })()}</div>
+    <div class="card"><h2>Stock</h2>
+      <div class="scroll"><table><tr><th>Style</th><th class="num">Warehouse</th><th class="num">Shop</th><th class="num">Online</th><th class="num">Total</th><th>Collection</th></tr>
+      ${STYLE_ORDER.filter(s => st[s] || (b.collection || {})[s]).map(s => `<tr><td class="styleCell">${sIcon(s)}</td><td class="num">${(b.wh || {})[s] || 0}</td><td class="num">${(b.shop || {})[s] || 0}</td><td class="num">${(b.onl || {})[s] || 0}</td><td class="num">${st[s] || 0}</td><td>${(b.collection || {})[s] ? "✓" : ""}</td></tr>`).join("")}</table></div>
+      <p class="muted">Being made / at sea: ${pipeList(b).map(x => `${x.q} ${S_(x.s).name} (${x.route}, round ${x.ready})`).concat(Object.values(b.sea || {}).map(x => `${x.q} ${S_(x.s).name} (sea, round ${x.arrive})`)).join(" · ") || "nothing"}</p></div>
+    <div class="card"><h2>Team chat</h2><div class="chatBox">${chat.map(c => chatMsgHTML(c, null)).join("") || '<p class="muted">No messages yet.</p>'}</div></div>`;
+  $("#back").onclick = () => { T.view = null; teacherRender(T.game); };
+}
+function decSummary(role, d){
+  const list = o => Object.entries(o || {}).filter(([, v]) => Number(v) > 0).map(([s, v]) => (STYLES[s] ? S_(s).name : s) + " " + v).join(", ");
+  if (role === "designer") return "Collection: " + Object.keys(d.collection || {}).filter(s => d.collection[s] && STYLES[s]).map(s => S_(s).name).join(", ") + (d.promo ? ` · promo ${money(d.promo)} on ${STYLES[d.promoStyle] ? S_(d.promoStyle).name : "?"}` : "");
+  if (role === "buyer") return "Far: " + (list(d.far) || "none") + " · Near: " + (list(d.near) || "none");
+  if (role === "shipping") return "Air: " + (Object.values(d.air || {}).reduce((a, v) => a + (+v || 0), 0) || 0) + " pieces · early bookings: " + Object.keys(d.book || {}).filter(k => d.book[k]).length;
+  if (role === "warehouse") return "To shop: " + (list(d.shop) || "none") + " · To online: " + (list(d.onl) || "none");
+  if (role === "shop") return "Prices: " + Object.entries(d.price || {}).map(([s, p]) => S_(s).name + " " + money(p)).join(", ");
+  if (role === "online") return (d.fast ? "Next-day" : "3-day") + " · bids: " + (Object.keys(d.bids || {}).filter(k => d.bids[k] > 0).length || 0);
+  return "";
+}
+
+/* ---------- Debrief ---------- */
+function debriefHTML(g){
+  const ids = brandIds(g), rounds = Object.keys(g.history || {}).map(k => +k.slice(1)).sort((a, b) => a - b);
+  if (!rounds.length) return `<p class="muted">Charts appear after round 1.</p>`;
+  const series = (key) => ids.map((bid, i) => ({name: g.brands[bid].name, color: PALETTE[i % PALETTE.length], pts: rounds.map(r => { const h = (g.history["r" + r] || {})[bid]; return h ? (key === "money" ? (h.cashAfter || 0) - (h.loan || 0) : h.rating) : null; })}));
+  return `<div class="chart"><h3>Money after each round (minus loans)</h3>${lineChart(series("money"), rounds, v => money(v))}</div>
+    <div class="chart"><h3>Brand rating after each round</h3>${lineChart(series("rating"), rounds, v => Math.round(v))}</div>
+    <h3>Talking points</h3>
+    <div class="scroll"><table><tr><th>Brand</th><th class="num">Cash squeezes</th><th class="num">Styles sold out</th><th class="num">Big orders on time</th><th class="num">Big orders late</th><th class="num">Storage paid</th></tr>
+    ${ids.map(bid => { const t = g.brands[bid].totals || {}; return `<tr><td>${esc(g.brands[bid].name)}</td><td class="num">${t.squeezes || 0}</td><td class="num">${t.soldOut || 0}</td><td class="num">${t.bigDone || 0}</td><td class="num">${t.late || 0}</td><td class="num">${money(t.storage || 0)}</td></tr>`; }).join("")}</table></div>
+    <ul class="lines muted">
+      <li><b>Speed against cost:</b> who used the near factory or air freight to catch trends, and was it worth it?</li>
+      <li><b>Silos:</b> trace each cash squeeze and sell-out back to a missing message in the chat.</li>
+      <li><b>Channel balance:</b> did the Warehouse split stock well between shop and online?</li>
+      <li><b>Markdowns:</b> did heavy discounts clear stock, and what did they do to the rating?</li>
+      <li><b>Resilience:</b> which team recovered fastest after a crisis, and why?</li>
+    </ul>`;
+}
+const PALETTE = ["#1d5bd6", "#e07a00", "#1d7f4e", "#b0308a", "#5a6b8c", "#c0392b"];
+function lineChart(series, xs, fmt){
+  const W = 720, H = 260, L = 70, R = 140, Tp = 16, B = 30;
+  const vals = series.flatMap(s => s.pts.filter(v => v != null));
+  let lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
+  if (hi === lo) hi = lo + 1;
+  const X = i => L + (xs.length === 1 ? 0 : i * (W - L - R) / (xs.length - 1));
+  const Y = v => Tp + (hi - v) * (H - Tp - B) / (hi - lo);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => lo + (hi - lo) * f);
+  let out = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart">`;
+  ticks.forEach(t => out += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="#e3ebfa"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#5a6b8c">${fmt(t)}</text>`);
+  xs.forEach((x, i) => out += `<text x="${X(i)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#5a6b8c">R${x}</text>`);
+  const ends = [];
+  series.forEach(s => {
+    const pts = s.pts.map((v, i) => v == null ? null : [X(i), Y(v)]).filter(Boolean);
+    if (!pts.length) return;
+    out += `<polyline fill="none" stroke="${s.color}" stroke-width="2.5" points="${pts.map(p => p.join(",")).join(" ")}"/>`;
+    pts.forEach(p => out += `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${s.color}"/>`);
+    ends.push({y: pts[pts.length - 1][1], x: pts[pts.length - 1][0], s});
+  });
+  ends.sort((a, b) => a.y - b.y);
+  let lastY = -99;
+  ends.forEach(e => { const y = Math.max(e.y, lastY + 14); lastY = y; out += `<text x="${W - R + 8}" y="${y + 4}" font-size="12" font-weight="600" fill="${e.s.color}">${esc(e.s.name.slice(0, 18))}</text>`; });
+  return out + `</svg>`;
+}
+
+/* ======================= STUDENT ======================= */
+function studentJoin(prefill){
+  app.className = "";
+  app.innerHTML = `
+    <div class="card">
+      <h2>Join a game</h2>
+      <label for="code">Game code (on your lecturer's screen)</label>
+      <input type="text" id="code" maxlength="4" autocomplete="off" style="text-transform:uppercase;font-size:24px;letter-spacing:6px;text-align:center">
+      <label for="name">Your name</label>
+      <input type="text" id="name" maxlength="20" placeholder="e.g. Amir">
+      <p class="muted">If you get logged out, type the same code and name on the same phone to get back in.</p>
+      <div id="err" class="notice red hidden"></div>
+      <div style="height:10px"></div>
+      <button class="big" id="join">Join</button>
+    </div>
+    <button class="ghost" id="back">← Back</button>`;
+  if (typeof prefill === "string" && prefill) $("#code").value = prefill;
+  $("#back").onclick = home;
+  $("#join").onclick = async () => {
+    const code = $("#code").value.trim().toUpperCase(), name = $("#name").value.trim().replace(/\s+/g, " ");
+    const err = msg => { $("#err").textContent = msg; $("#err").classList.remove("hidden"); };
+    if (code.length !== 4) return err("Please type the 4-letter game code.");
+    if (!name) return err("Please type your name.");
+    $("#join").disabled = true;
+    try {
+      const g = await DB.get("games/" + code);
+      if (!g || !g.meta) return err("We couldn't find that game. Check the code on your lecturer's screen.");
+      const players = g.players || {};
+      let id = Object.keys(players).find(pid => players[pid].name.trim().toLowerCase() === name.toLowerCase());
+      if (id) {
+        const owner = players[id].key;
+        if (owner && owner !== deviceKey()) return err(g.meta.phase === "lobby" ? "That name is already taken. Please add your surname or initial."
+          : "That name is being used on another phone. If it's you, ask your lecturer to tap 🔓 next to your name, then try again.");
+        if (!owner) await DB.set("games/" + code + "/players/" + id + "/key", deviceKey());
+      } else {
+        if (g.meta.phase === "ended") return err("This game has finished.");
+        id = makeId("p");
+        await DB.set("games/" + code + "/players/" + id, {name, joined: Date.now(), key: deviceKey()});
+      }
+      Keep.setItem("bw-player", JSON.stringify({code, id}));
+      studentRun(code, id);
+    } finally { if ($("#join")) $("#join").disabled = false; }
+  };
+}
+
+let V = null;   // the student's screen state
+function studentRun(code, id){
+  stopListening();
+  app.className = "";
+  V = {code, id, key: "", tab: "job", drafts: {}, draftRound: 0, seen: {}, saveT: {}, chatSeen: +(Keep.getItem("bw-chatseen-" + code) || 0), g: null};
+  unsub = DB.on("games/" + code, g => {
+    if (!g || !g.meta) { app.innerHTML = `<div class="card">This game has ended.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    const me = (g.players || {})[id];
+    if (!me) { app.innerHTML = `<div class="card">You're no longer in this game.</div><button id="h">Home</button>`; $("#h").onclick = home; return; }
+    if (me.key && me.key !== deviceKey()) { app.innerHTML = `<div class="card center"><h2>You're now playing on another phone</h2></div><button id="h">Back to start</button>`; $("#h").onclick = home; stopListening(); return; }
+    V.g = g;
+    const bid = me.brand && g.brands[me.brand] ? me.brand : null;
+    const roles = bid ? (seatsFor(g, bid)[id] || []) : [];
+    const showRes = g.meta.phase !== "lobby" && bid && lastRound(g) >= 1 && !V.seen[lastRound(g)] && ((g.history || {})["r" + lastRound(g)] || {})[bid];
+    const key = [g.meta.phase, g.meta.round, bid, roles.join(","), V.tab, showRes ? "res" : "", g.meta.phase === "lobby" ? JSON.stringify(lobbyKey(g)) : ""].join("|");
+    if (key !== V.key) { V.key = key; studentRender(); } else studentPatch();
+  });
+}
+const lastRound = g => g.meta.phase === "ended" ? g.meta.round : g.meta.round - 1;
+const lobbyKey = g => brandIds(g).map(bid => [g.brands[bid].name, g.brands[bid].bot, playersOf(g, bid).map(([pid, p]) => pid + p.role)]);
+const myBrand = () => { const me = V.g.players[V.id]; return me.brand && V.g.brands[me.brand] ? me.brand : null; };
+const myRoles = () => { const bid = myBrand(); return bid ? (seatsFor(V.g, bid)[V.id] || []) : []; };
+
+function studentRender(){
+  const g = V.g, me = g.players[V.id], bid = myBrand();
+  if (!bid || g.meta.phase === "lobby") return pickTeam();
+  const lr = lastRound(g);
+  if (lr >= 1 && !V.seen[lr] && ((g.history || {})["r" + lr] || {})[bid]) return roundResults(lr);
+  if (g.meta.phase === "ended") return studentEnd();
+  ensureDrafts();
+  const b = g.brands[bid], r = g.meta.round, roles = myRoles();
+  const unread = unreadCount();
+  let body = "";
+  if (V.tab === "job") body = walletHTML() + roles.map(role => `<div class="card" data-panel="${role}">${PANELS[role].html()}</div>`).join("");
+  else if (V.tab === "chat") body = chatHTML();
+  else if (V.tab === "market") body = marketStudentHTML();
+  else body = teamHTML();
+  app.innerHTML = `
+    <div class="topbar">
+      <div><span>${esc(roles.map(x => ROLES[x].name).join(" + ") || "Your team")}</span><b>${esc(b.name)}</b></div>
+      <div><span>Round</span><b>${r}/${g.meta.maxRounds}</b></div>
+      <div><span>Team money</span><b>${money(b.cash)}</b></div>
+      <div><span>Rating</span><b>★ ${b.rating}</b></div>
+    </div>
+    ${g.meta.deadline ? `<div class="clock" data-deadline="${g.meta.deadline}"></div>` : ""}
+    ${crisisBanner(g)}
+    <div class="tabs">
+      <button data-tab="job" class="${V.tab === "job" ? "on" : ""}">My job</button>
+      <button data-tab="chat" class="${V.tab === "chat" ? "on" : ""}">Team chat<span class="badge ${unread && V.tab !== "chat" ? "" : "hidden"}" id="unread">${unread}</span></button>
+      <button data-tab="market" class="${V.tab === "market" ? "on" : ""}">Market</button>
+      <button data-tab="team" class="${V.tab === "team" ? "on" : ""}">Team</button>
+    </div>
+    ${body}
+    <div class="readybar"><div class="in"><div class="msg"><div id="miniWallet" class="small"></div><div id="readyMsg"></div></div><button id="readyBtn">I'm ready ✓</button></div></div>`;
+  app.querySelectorAll("[data-tab]").forEach(x => x.onclick = () => { V.tab = x.dataset.tab; V.key = ""; studentRender(); window.scrollTo(0, 0); });
+  $("#readyBtn").onclick = pressReady;
+  if (V.tab === "job") { wireDrafts(); roles.forEach(role => PANELS[role].wire && PANELS[role].wire()); }
+  if (V.tab === "chat") wireChat();
+  studentPatch();
+  tickClocks();
+}
+function studentPatch(){
+  if (!V || !V.g || V.g.meta.phase !== "play") return;
+  const g = V.g, bid = myBrand(); if (!bid) return;
+  const r = g.meta.round, c = readyCount(g, bid), mine = ((g.ready || {})[bid] || {})[V.id] === r;
+  const msg = $("#readyMsg"), btn = $("#readyBtn");
+  if (msg) msg.innerHTML = mine ? `✓ You're ready. <b>${c.n} of ${c.of}</b> in your team ready. Changing anything un-readies you.` : `<b>${c.n} of ${c.of}</b> teammates ready. Press when your decisions are done.`;
+  if (btn) { btn.textContent = mine ? "Ready ✓" : "I'm ready ✓"; btn.className = mine ? "ghost" : ""; }
+  updateWallet();
+  const u = $("#unread"); if (u) { const n = unreadCount(); u.textContent = n; u.classList.toggle("hidden", !n || V.tab === "chat"); }
+  if (V.tab === "chat") refreshChat();
+  if (V.tab === "team") { const t = $("#teamBox"); if (t) t.innerHTML = teamInner(); }
+}
+
+/* ---------- Pick a team and a role ---------- */
+function pickTeam(){
+  const g = V.g, me = g.players[V.id], ids = brandIds(g), playing = g.meta.phase !== "lobby";
+  app.innerHTML = `
+    <div class="card center"><h2>Hi ${esc(me.name)}! 👋</h2>
+      <p class="muted">${playing ? "The game has started – choose a team to join." : "Choose your team, then choose your role. Teams can rename their brand."}</p></div>
+    <div class="teamPick">${ids.map(bid => {
+      const b = g.brands[bid], ps = playersOf(g, bid), mine = me.brand === bid;
+      return `<div class="gcard ${mine ? "mine" : ""}">
+        <div class="ghead"><b>${esc(b.name)}</b><span class="pill blue">${ps.length}/6</span></div>
+        <div class="names" style="margin:8px 0">${ps.map(([, p]) => `<span>${p.role ? ROLES[p.role].icon + " " : ""}${esc(p.name)}</span>`).join("") || '<span class="muted">Empty</span>'}</div>
+        ${mine ? `<span class="pill green">Your team</span>` : `<button class="small" data-team="${bid}" ${ps.length >= 8 ? "disabled" : ""}>Join this team</button>`}
+      </div>`; }).join("")}</div>
+    ${me.brand && g.brands[me.brand] ? teamSetup() : ""}
+    ${howToPlay()}`;
+  app.querySelectorAll("[data-team]").forEach(x => x.onclick = async () => {
+    const bid = x.dataset.team, taken = playersOf(g, bid).map(([, p]) => p.role);
+    const role = ROLE_ORDER.find(r => !taken.includes(r)) || "designer";
+    const upd = {["players/" + V.id + "/brand"]: bid, ["players/" + V.id + "/role"]: role};
+    if (g.brands[bid].bot) upd["brands/" + bid + "/bot"] = false;
+    await DB.update("games/" + V.code, upd);
+  });
+  app.querySelectorAll("[data-role]").forEach(x => x.onclick = async () => { await DB.set("games/" + V.code + "/players/" + V.id + "/role", x.dataset.role); });
+  if ($("#brandName")) $("#brandName").oninput = () => { V.nameDraft = $("#brandName").value; };
+  if ($("#saveName")) $("#saveName").onclick = async () => {
+    const n = $("#brandName").value.trim().replace(/\s+/g, " ").slice(0, 20);
+    V.nameDraft = null;
+    if (n) await DB.set("games/" + V.code + "/brands/" + me.brand + "/name", n);
+  };
+}
+function teamSetup(){
+  const g = V.g, me = g.players[V.id], bid = me.brand, b = g.brands[bid];
+  const taken = {}; playersOf(g, bid).forEach(([pid, p]) => { if (pid !== V.id && p.role) taken[p.role] = p.name; });
+  return `<div class="card">
+    <h2>Your brand's name</h2>
+    <div class="row"><input type="text" id="brandName" maxlength="20" value="${esc(V.nameDraft != null ? V.nameDraft : b.name)}" class="grow" style="width:auto"><button class="ghost" id="saveName">Save</button></div>
+    <p class="muted">Anyone in the team can change it. Think of a real-sounding Singapore fashion label!</p>
+    <h2 style="margin-top:16px">Choose your role</h2>
+    <div class="roleGrid">${ROLE_ORDER.map(r => `<button data-role="${r}" class="${me.role === r ? "on" : ""} ${taken[r] ? "taken" : ""}"><b>${ROLES[r].icon} ${ROLES[r].name}</b><span class="small">${taken[r] ? "Taken by " + esc(taken[r]) : ROLES[r].job}</span></button>`).join("")}</div>
+    <p class="muted">If your team has fewer than 6 people, some of you will do two roles. The game shares them out when it starts.</p>
+  </div>`;
+}
+function howToPlay(){
+  return `<div class="card"><details><summary>How to play</summary><ul class="lines">
+    <li>Your team runs a clothing brand. Rival teams sell to the same customers.</li>
+    <li>Each of you owns one job and sees only your own information. <b>Share it in the team chat</b> – nobody can win alone.</li>
+    <li>Clothes flow: Designer picks styles → Buyer orders from factories → Shipping brings them home → Warehouse sends them to the Shop and Online → customers buy.</li>
+    <li>The team shares one wallet. If everyone's plans add up to more than the wallet, <b>all spending is cut</b> by the same percentage.</li>
+    <li>Customers choose by price, brand rating and whether you have stock. Selling out, late big orders and heavy discounts lower your rating.</li>
+    <li>Score = (money − loans + leftover stock) × rating ÷ 100. Highest score wins.</li>
+  </ul></details></div>`;
+}
+
+/* ---------- Drafts (each role's decisions for this round) ---------- */
+function defaultDraft(role){
+  const g = V.g, b = g.brands[myBrand()];
+  if (role === "designer") return {collection: Object.assign({}, b.collection || {}), promo: 0, promoStyle: b.promoStyle || Object.keys(b.collection || {})[0] || "tshirt"};
+  if (role === "buyer") return {far: {}, near: {}};
+  if (role === "shipping") return {air: {}, book: {}};
+  if (role === "warehouse") return {shop: {}, onl: {}, res: {}, back: {}};
+  if (role === "shop") return {price: Object.assign({}, b.shopPrice || {})};
+  if (role === "online") return {price: Object.assign({}, b.onlPrice || {}), fast: !!b.fast, bids: {}};
+  return {};
+}
+function ensureDrafts(){
+  const g = V.g, r = g.meta.round, dec = (g.dec || {})[myBrand()] || {};
+  if (V.draftRound !== r) { V.drafts = {}; V.draftRound = r; }
+  ROLE_ORDER.forEach(role => {
+    if (V.drafts[role]) return;
+    const d = dec[role];
+    V.drafts[role] = d && d.round === r ? Object.assign(defaultDraft(role), clone(d)) : defaultDraft(role);
+  });
+}
+function draftsForPlan(){
+  // Teammates' saved decisions + my own unsaved drafts
+  const g = V.g, r = g.meta.round, dec = clone((g.dec || {})[myBrand()] || {});
+  myRoles().forEach(role => { dec[role] = Object.assign({}, V.drafts[role], {round: r}); });
+  return dec;
+}
+function saveDraft(role, now){
+  clearTimeout(V.saveT[role]);
+  const go = async () => {
+    const g = V.g, bid = myBrand(), r = g.meta.round;
+    const d = Object.assign({}, V.drafts[role], {round: r, by: V.id, at: Date.now()});
+    const upd = {["dec/" + bid + "/" + role]: d};
+    if (((g.ready || {})[bid] || {})[V.id] === r) upd["ready/" + bid + "/" + V.id] = null;
+    await DB.update("games/" + V.code, upd);
+  };
+  if (now) return go();
+  V.saveT[role] = setTimeout(go, 500);
+}
+async function pressReady(){
+  const g = V.g, bid = myBrand(), r = g.meta.round;
+  const upd = {};
+  myRoles().forEach(role => { clearTimeout(V.saveT[role]); upd["dec/" + bid + "/" + role] = Object.assign({}, V.drafts[role], {round: r, by: V.id, at: Date.now()}); });
+  const mine = ((g.ready || {})[bid] || {})[V.id] === r;
+  upd["ready/" + bid + "/" + V.id] = mine ? null : r;
+  await DB.update("games/" + V.code, upd);
+}
+// Generic inputs: data-path="role.field.key", data-floor = lowest allowed non-zero value, data-max
+function setPath(path, val){
+  const [role, f, k] = path.split(".");
+  const d = V.drafts[role];
+  if (k == null) d[f] = val; else { d[f] = d[f] || {}; d[f][k] = val; }
+  return role;
+}
+function getPath(path){ const [role, f, k] = path.split("."); const d = V.drafts[role] || {}; return k == null ? d[f] : (d[f] || {})[k]; }
+function snapQty(v, floor, max){
+  v = Math.max(0, Math.round(Number(v) || 0));
+  if (floor && v > 0 && v < floor) v = floor;
+  if (max != null && v > max) v = max;
+  return v;
+}
+function wireDrafts(){
+  app.querySelectorAll("input[data-path]").forEach(inp => {
+    inp.oninput = () => {
+      const isPrice = inp.dataset.kind === "price";
+      let v = inp.value === "" ? 0 : Number(inp.value);
+      if (!isPrice) v = Math.max(0, Math.round(v || 0));
+      const role = setPath(inp.dataset.path, isPrice ? v : v);
+      draftChanged(role, inp);
+    };
+    inp.onchange = () => {
+      const isPrice = inp.dataset.kind === "price";
+      let v = Number(inp.value) || 0;
+      if (isPrice) { const s = inp.dataset.path.split(".")[2]; v = clampPrice(s, v || S_(s).price); }
+      else v = snapQty(v, +inp.dataset.floor || 0, inp.dataset.max != null ? +inp.dataset.max : null);
+      inp.value = v;
+      draftChanged(setPath(inp.dataset.path, v), inp);
+    };
+  });
+  app.querySelectorAll("[data-step]").forEach(btn => btn.onclick = () => {
+    const path = btn.dataset.step, by = +btn.dataset.by, inp = app.querySelector(`input[data-path="${path}"]`);
+    const isPrice = inp && inp.dataset.kind === "price";
+    let v = Number(getPath(path)) || 0;
+    if (isPrice) { const s = path.split(".")[2]; v = clampPrice(s, (v || S_(s).price) + by); }
+    else {
+      const floor = +(inp && inp.dataset.floor) || 0, max = inp && inp.dataset.max != null ? +inp.dataset.max : null;
+      if (by > 0 && v < floor) v = floor; else if (by < 0 && v - Math.abs(by) < floor) v = 0; else v = v + by;
+      v = snapQty(v, floor, max);
+    }
+    if (inp) inp.value = v;
+    draftChanged(setPath(path, v), inp);
+  });
+}
+function draftChanged(role){
+  saveDraft(role);
+  const p = PANELS[role];
+  if (p && p.update) p.update();
+  updateWallet();
+  // Un-ready straight away on this screen too
+  studentPatchReadyLocal();
+}
+function studentPatchReadyLocal(){
+  const g = V.g, bid = myBrand(), r = g.meta.round;
+  if (((g.ready || {})[bid] || {})[V.id] === r) { const btn = $("#readyBtn"); if (btn) { btn.textContent = "I'm ready ✓"; btn.className = ""; } }
+}
+
+/* ---------- Wallet / spending bar ---------- */
+function walletHTML(){
+  return `<div class="card" id="wallet">
+    <div class="row between"><b style="color:var(--navy)">💰 Team wallet</b><span id="wTxt" class="small"></span></div>
+    <div class="sbar" id="wBar"></div>
+    <div class="legend"><span><i style="background:#7aa7ff"></i>Designer</span><span><i style="background:#1d5bd6"></i>Buyer</span><span><i style="background:#0b2f6b"></i>Shipping</span></div>
+    <div id="wNote"></div>
+  </div>`;
+}
+function updateWallet(){
+  const g = V.g, b = g.brands[myBrand()], r = g.meta.round;
+  const p = spendPlan(b, draftsForPlan(), g.market, r);
+  const mw = $("#miniWallet");
+  if (mw) mw.innerHTML = `💰 Team plans <b class="${p.total > b.cash + 0.01 ? "bad" : ""}">${money(p.total)}</b> of ${money(b.cash)}${p.total > b.cash + 0.01 ? " – over budget!" : ""}`;
+  const bar = $("#wBar"); if (!bar) return;
+  const cap = Math.max(b.cash, p.total, 1);
+  bar.innerHTML = ["designer", "buyer", "shipping"].map(k => `<i class="${k}" style="width:${p[k] / cap * 100}%"></i>`).join("");
+  const over = p.total > b.cash + 0.01;
+  bar.classList.toggle("over", over);
+  $("#wTxt").innerHTML = `Planned <b>${money(p.total)}</b> of <b>${money(b.cash)}</b>`;
+  let note = "";
+  if (over) {
+    const avail = Math.max(0, b.cash - p.fixed), cut = p.optional > 0 ? Math.round((1 - Math.min(1, avail / p.optional)) * 100) : 0;
+    note = `<div class="notice red">💸 Over budget by ${money(p.total - b.cash)}! If nobody changes their plan, every order, promotion and air shipment will be cut by about ${cut}%. Agree in the chat who spends less.</div>`;
+  } else note = `<div class="muted small" style="margin-top:4px">Designer ${money(p.designer)} · Buyer ${money(p.buyer)} · Shipping ${money(p.shipping)} · Left after spending: ${money(b.cash - p.total)}. Sales money arrives at the end of the round.</div>`;
+  $("#wNote").innerHTML = note;
+}
+
+/* ---------- Share-to-team & chat ---------- */
+async function postChat(text, kind){
+  text = String(text || "").trim().slice(0, 300);
+  if (!text) return;
+  const g = V.g, me = g.players[V.id];
+  await DB.push("games/" + V.code + "/chat/" + myBrand(), {pid: V.id, name: me.name, roles: myRoles().map(r => ROLES[r].name).join(" + "), text, at: Date.now(), kind: kind || "msg"});
+}
+function chatList(){ return Object.values(((V.g.chat || {})[myBrand()]) || {}).sort((a, b) => a.at - b.at); }
+function unreadCount(){ return chatList().filter(c => c.at > V.chatSeen && c.pid !== V.id).length; }
+function chatMsgHTML(c, myId){
+  const t = new Date(c.at);
+  return `<div class="msg ${c.pid === myId ? "mine" : ""} ${c.kind === "share" ? "share" : c.kind === "ask" ? "ask" : ""}"><span class="who">${esc(c.name)} · ${esc(c.roles || "")} <span class="when">${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}</span></span>${esc(c.text)}</div>`;
+}
+function chatHTML(){
+  return `<div class="card"><h2>💬 Team chat</h2>
+    <div class="chatBox" id="chatBox"></div>
+    <div class="chatIn"><input type="text" id="chatText" maxlength="300" placeholder="Message your team…" autocomplete="off"><button id="chatSend">Send</button></div>
+    <div class="chips" id="quick">${["Who needs money this round?", "What's selling?", "I'm done – press Ready!", "Wait, let's talk first"].map(t => `<button data-quick="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+    <p class="muted">Tip: every job has a <b>📣 Share with team</b> button that posts your key numbers here. Your lecturer can read team chats.</p></div>`;
+}
+function refreshChat(){
+  const box = $("#chatBox"); if (!box) return;
+  const list = chatList().slice(-80);
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const html = list.map(c => chatMsgHTML(c, V.id)).join("") || `<p class="muted">No messages yet. Say hi and agree a plan!</p>`;
+  if (box.dataset.n !== String(list.length)) { box.innerHTML = html; box.dataset.n = list.length; if (atBottom || !box.dataset.done) box.scrollTop = box.scrollHeight; box.dataset.done = 1; }
+  const last = list.length ? list[list.length - 1].at : 0;
+  if (last > V.chatSeen) { V.chatSeen = last; Keep.setItem("bw-chatseen-" + V.code, last); }
+}
+function wireChat(){
+  const send = async () => { const t = $("#chatText").value; $("#chatText").value = ""; await postChat(t); };
+  $("#chatSend").onclick = send;
+  $("#chatText").onkeydown = e => { if (e.key === "Enter") send(); };
+  app.querySelectorAll("[data-quick]").forEach(b => b.onclick = () => postChat(b.dataset.quick));
+  refreshChat();
+}
+function shareBtn(role){ return `<button class="ghost small share" data-share="${role}">📣 Share with team</button>`; }
+function wireShare(role){
+  const b = app.querySelector(`[data-share="${role}"]`);
+  if (b) b.onclick = async () => { await postChat(PANELS[role].share(), "share"); b.textContent = "✓ Shared in the team chat"; setTimeout(() => { if (b.isConnected) b.textContent = "📣 Share with team"; }, 2500); };
+}
+
+/* ---------- Market & team tabs ---------- */
+function marketStudentHTML(){
+  const g = V.g, r = g.meta.round, bid = myBrand();
+  const orders = Object.entries(g.market.orders || {}).filter(([, o]) => o.status === "open" && o.round === r);
+  return `<div class="card"><h2>📈 Trends right now</h2>
+      <div class="scroll"><table><tr><th>Style</th><th>Trend</th><th class="num">Usual price</th></tr>
+      ${STYLE_ORDER.map(s => `<tr><td class="styleCell">${sIcon(s)}</td><td>${trendTag(trendNow(g.market, s, r))}</td><td class="num">${money(S_(s).price)}</td></tr>`).join("")}</table></div>
+      <p class="muted">🔥 Hot = twice the customers · ❄️ Cold = fewer than half. Only your Designer sees what's coming next.</p></div>
+    <div class="card"><h2>🤝 Big orders open this round</h2>
+      ${orders.length ? orders.map(([, o]) => `<div class="batch"><b>${esc(o.who)}</b><br>${o.q} × ${sIcon(o.s)} · due by round ${o.deadline} · up to ${money(o.max)} each</div>`).join("") : `<p class="muted">None this round.</p>`}
+      <p class="muted">Your Online person bids. Lowest bid wins.</p></div>
+    <div class="card"><h2>🏆 Scoreboard</h2>${scoreboardHTML(g, bid)}</div>`;
+}
+function teamHTML(){ return `<div class="card"><h2>👥 Your team</h2><div id="teamBox">${teamInner()}</div></div>${howToPlay()}`; }
+function teamInner(){
+  const g = V.g, bid = myBrand(), seats = seatsFor(g, bid), rd = (g.ready || {})[bid] || {}, r = g.meta.round;
+  return `<table>${playersOf(g, bid).map(([pid, p]) => `<tr class="${pid === V.id ? "me" : ""}"><td>${rd[pid] === r ? "✅" : "⏳"} ${esc(p.name)}</td><td>${(seats[pid] || []).map(roleName).join(" + ")}</td></tr>`).join("")}</table>
+    <p class="muted">✅ = ready. Ask the ⏳ people what they need!</p>`;
+}
+
+/* ---------- Results after each round ---------- */
+function roundResults(r){
+  const g = V.g, bid = myBrand(), h = ((g.history || {})["r" + r] || {})[bid], b = g.brands[bid];
+  const sales = Object.values(h.sales || {}).filter(x => x && x.s);
+  const byStyle = {};
+  sales.forEach(x => { const o = byStyle[x.s] = byStyle[x.s] || {shop: null, onl: null}; o[x.ch] = x; });
+  const cell = x => !x ? "–" : `${x.sold}${x.want > x.sold ? ` <span class="small muted">of ${x.want}</span>` : ""}${x.missed ? ' <span class="pill red">sold out</span>' : ""}`;
+  const sp = h.spend || {}, co = h.costs || {};
+  const ended = g.meta.phase === "ended";
+  app.innerHTML = `
+    <div class="card"><h2 style="font-size:22px">📊 Round ${r} results – ${esc(b.name)}</h2>
+      <div class="stats">
+        <div class="stat"><span>Money now</span><b>${money(h.cashAfter)}</b><span>was ${money(h.cashBefore)}</span></div>
+        <div class="stat"><span>Rating</span><b>★ ${h.rating}</b><span class="${h.ratingChange >= 0 ? "good" : "bad"}">${h.ratingChange >= 0 ? "+" : ""}${h.ratingChange} this round</span></div>
+        <div class="stat"><span>Pieces sold</span><b>${h.units || 0}</b></div>
+        ${h.loan ? `<div class="stat"><span>Loan</span><b class="bad">${money(h.loan)}</b></div>` : ""}
+      </div>
+      <h3>What happened</h3><ul class="lines">${arr(h.lines).map(l => `<li>${esc(l)}</li>`).join("")}</ul>
+      ${sales.length ? `<h3>Sales by style</h3><div class="scroll"><table><tr><th>Style</th><th>Trend</th><th class="num">🏬 Shop</th><th class="num">💻 Online</th></tr>
+        ${Object.entries(byStyle).map(([s, o]) => `<tr><td class="styleCell">${sIcon(s)}</td><td>${trendTag((o.shop || o.onl).trend)}</td><td class="num">${cell(o.shop)}</td><td class="num">${cell(o.onl)}</td></tr>`).join("")}</table></div>
+        <p class="muted">"of 300" = customers who wanted it. Selling out costs rating.</p>` : ""}
+      <h3>Money in and out</h3>
+      <div class="bill">
+        <div><span>Sales (shop + online)</span><span class="good">+${money((h.revenue || 0) - ((h.sales || {}).big || 0))}</span></div>
+        ${(h.sales || {}).big ? `<div><span>Big orders</span><span class="good">+${money(h.sales.big)}</span></div>` : ""}
+        ${sp.design ? `<div><span>New styles</span><span>−${money(sp.design)}</span></div>` : ""}
+        ${sp.promo ? `<div><span>Promotion</span><span>−${money(sp.promo)}</span></div>` : ""}
+        ${sp.factory ? `<div><span>Factory orders</span><span>−${money(sp.factory)}</span></div>` : ""}
+        ${sp.freight ? `<div><span>Freight</span><span>−${money(sp.freight)}</span></div>` : ""}
+        ${co.delivery ? `<div><span>Online delivery</span><span>−${money(co.delivery)}</span></div>` : ""}
+        ${co.storage ? `<div><span>Storage</span><span>−${money(co.storage)}</span></div>` : ""}
+        ${co.extraSpace ? `<div><span>Extra warehouse space</span><span class="bad">−${money(co.extraSpace)}</span></div>` : ""}
+        ${co.penalty ? `<div><span>Late penalty</span><span class="bad">−${money(co.penalty)}</span></div>` : ""}
+        ${co.interest ? `<div><span>Loan interest</span><span class="bad">+${money(co.interest)} on the loan</span></div>` : ""}
+      </div>
+    </div>
+    <div class="card"><h2>🏆 Scoreboard</h2>${scoreboardHTML(g, bid)}</div>
+    <button class="big" id="cont">${ended ? "See final results 🏁" : `Plan round ${r + 1} ▶`}</button>`;
+  $("#cont").onclick = () => { V.seen[r] = true; V.key = ""; studentRender(); window.scrollTo(0, 0); };
+}
+function studentEnd(){
+  const g = V.g, bid = myBrand(), b = g.brands[bid];
+  const rows = brandIds(g).map(x => ({bid: x, score: finalScore(g.brands[x])})).sort((a, c) => c.score - a.score);
+  const place = rows.findIndex(x => x.bid === bid) + 1, t = b.totals || {};
+  app.innerHTML = `
+    <div class="card center"><h2 style="font-size:24px">🏁 Game over!</h2>
+      <div style="font-size:48px">${["🏆", "🥈", "🥉"][place - 1] || "👗"}</div>
+      <p style="font-size:20px;margin:4px 0">${esc(b.name)} came <b>#${place}</b> of ${rows.length}</p>
+      <div class="stats">
+        <div class="stat"><span>Final score</span><b>${money(finalScore(b))}</b></div>
+        <div class="stat"><span>Money</span><b>${money(b.cash - (b.loan || 0))}</b></div>
+        <div class="stat"><span>Leftover stock value</span><b>${money(stockValue(b))}</b></div>
+        <div class="stat"><span>Rating</span><b>★ ${b.rating}</b></div>
+      </div></div>
+    <div class="card"><h2>How did your team work together?</h2>
+      <div class="stats">
+        <div class="stat"><span>Cash squeezes</span><b class="${t.squeezes ? "bad" : "good"}">${t.squeezes || 0}</b></div>
+        <div class="stat"><span>Styles sold out</span><b class="${t.soldOut ? "bad" : "good"}">${t.soldOut || 0}</b></div>
+        <div class="stat"><span>Big orders on time</span><b class="good">${t.bigDone || 0}</b></div>
+        <div class="stat"><span>Big orders late</span><b class="${t.late ? "bad" : ""}">${t.late || 0}</b></div>
+        <div class="stat"><span>Messages in team chat</span><b>${chatList().length}</b></div>
+      </div></div>
+    <div class="card"><h2>Final scoreboard</h2>${scoreboardHTML(g, bid)}</div>
+    <button class="ghost" id="h">Back to start</button>`;
+  $("#h").onclick = home;
+}
+
+/* ======================= ROLE PANELS ======================= */
+const B_ = () => V.g.brands[myBrand()];
+const R_ = () => V.g.meta.round;
+const M_ = () => V.g.market;
+const D_ = role => V.drafts[role];
+const lastH = () => ((V.g.history || {})["r" + (R_() - 1)] || {})[myBrand()] || null;
+const otherBrands = () => brandIds(V.g).filter(x => x !== myBrand());
+function head(role){ return `<div class="roleHead"><span class="ri">${ROLES[role].icon}</span><div><b>${ROLES[role].name}</b><span>${ROLES[role].job}</span></div></div>`; }
+function stepper(path, val, by, opts = {}){
+  return `<div class="stepper"><button class="ghost" data-step="${path}" data-by="${-by}">−</button>
+    <input type="number" data-path="${path}" value="${val}" inputmode="${opts.price ? "decimal" : "numeric"}" ${opts.price ? 'data-kind="price" step="0.5"' : 'step="10" min="0"'} ${opts.floor ? `data-floor="${opts.floor}"` : ""} ${opts.max != null ? `data-max="${opts.max}"` : ""} class="${opts.price ? "priceIn" : ""}">
+    <button class="ghost" data-step="${path}" data-by="${by}">+</button></div>`;
+}
+function salesLast(ch){
+  const h = lastH(); if (!h) return {};
+  const out = {};
+  Object.values(h.sales || {}).forEach(x => { if (x && x.s && (!ch || x.ch === ch)) { const o = out[x.s] = out[x.s] || {sold: 0, want: 0, missed: 0}; o.sold += x.sold; o.want += x.want; o.missed += x.missed || 0; } });
+  return out;
+}
+const collList = () => Object.keys(B_().collection || {}).filter(s => STYLES[s]);
+
+const PANELS = {
+  /* ---------- DESIGNER ---------- */
+  designer: {
+    html(){
+      const g = V.g, r = R_(), fc = M_().forecast || {}, d = D_("designer"), b = B_(), last = salesLast();
+      return `${head("designer")}
+        <h3>🔮 Trend forecast (right about 7 times in 10)</h3>
+        <table class="tight"><tr><th>Style</th><th>Now</th><th>Next</th><th>In 2</th></tr>
+        ${STYLE_ORDER.map(s => `<tr><td class="styleCell">${sIcon(s)}${last[s] ? `<br><span class="small muted">sold ${last[s].sold} last round</span>${last[s].missed ? ` <span class="pill red">${last[s].missed} walked away</span>` : ""}` : ""}</td><td>${trendTag(trendNow(M_(), s, r))}</td><td>${fc[s] ? trendTag(fc[s][0]) : "?"}</td><td>${fc[s] ? trendTag(fc[s][1]) : "?"}</td></tr>`).join("")}</table>
+        <p class="muted">Far-factory clothes take about 3 rounds to reach the shop, so plan for <b>2 rounds ahead</b>.</p>
+        <h3>👀 Rival brands' collections</h3>
+        <div class="names">${otherBrands().map(x => `<span>${esc(g.brands[x].name)}: ${Object.keys(g.brands[x].collection || {}).filter(s => STYLES[s]).map(s => S_(s).icon).join(" ")}</span>`).join("")}</div>
+        <h3>👗 Your collection (up to ${MAX_COLLECTION} styles)</h3>
+        <div class="coll" id="collBox">${STYLE_ORDER.map(s => `<button data-coll="${s}" class="${d.collection[s] ? "on" : ""}"><span class="si">${S_(s).icon}</span>${S_(s).name}<small>${b.collection && b.collection[s] ? "in collection" : "+" + money(NEW_STYLE_FEE) + " to add"}</small></button>`).join("")}</div>
+        <p class="muted">The Buyer can only order styles in the collection. Dropped styles can still be sold off.</p>
+        <h3>📢 Promotion</h3>
+        <label>Featured style</label>
+        <div class="chips" id="promoStyle"></div>
+        <label>Promotion budget (up to ${money(PROMO_MAX)} = +20% customers for that style)</label>
+        ${stepper("designer.promo", d.promo || 0, 500, {max: PROMO_MAX})}
+        <div class="bill" id="dBill"></div>
+        ${shareBtn("designer")}`;
+    },
+    wire(){
+      app.querySelectorAll("[data-coll]").forEach(x => x.onclick = () => {
+        const d = D_("designer"), s = x.dataset.coll, on = Object.keys(d.collection).filter(k => d.collection[k]);
+        if (d.collection[s]) { if (on.length <= 1) return alert("Keep at least one style in the collection."); delete d.collection[s]; }
+        else { if (on.length >= MAX_COLLECTION) return alert(`You can have up to ${MAX_COLLECTION} styles. Remove one first.`); d.collection[s] = true; }
+        app.querySelectorAll("[data-coll]").forEach(y => y.classList.toggle("on", !!d.collection[y.dataset.coll]));
+        draftChanged("designer");
+      });
+      wireShare("designer");
+      this.update();
+    },
+    update(){
+      const d = D_("designer"), b = B_();
+      const on = Object.keys(d.collection).filter(k => d.collection[k]);
+      if (!on.includes(d.promoStyle)) d.promoStyle = on[0];
+      const ps = $("#promoStyle");
+      if (ps) { ps.innerHTML = on.map(s => `<button data-ps="${s}" class="${d.promoStyle === s ? "on" : ""}">${sIcon(s)}</button>`).join("");
+        ps.querySelectorAll("[data-ps]").forEach(x => x.onclick = () => { d.promoStyle = x.dataset.ps; this.update(); saveDraft("designer"); }); }
+      const added = on.filter(s => !(b.collection || {})[s]);
+      const fees = added.length * NEW_STYLE_FEE;
+      const bill = $("#dBill");
+      if (bill) bill.innerHTML = `<div><span>New styles (${added.map(s => S_(s).name).join(", ") || "none"})</span><span>${money(fees)}</span></div>
+        <div><span>Promotion on ${d.promoStyle ? S_(d.promoStyle).name : "–"}</span><span>${money(d.promo || 0)}</span></div>
+        <div class="total"><span>Designer spends</span><span>${money(fees + (d.promo || 0))}</span></div>`;
+    },
+    share(){
+      const fc = M_().forecast || {}, d = D_("designer");
+      const hot = STYLE_ORDER.filter(s => fc[s] && fc[s][1] === "hot").map(s => S_(s).name), cold = STYLE_ORDER.filter(s => fc[s] && fc[s][1] === "cold").map(s => S_(s).name);
+      const on = Object.keys(d.collection).filter(k => d.collection[k]);
+      return `✏️ Forecast for 2 rounds' time: 🔥 Hot: ${hot.join(", ") || "none"} · ❄️ Cold: ${cold.join(", ") || "none"}.\nCollection plan: ${on.map(s => S_(s).name).join(", ")}.${d.promo ? ` Promotion ${money(d.promo)} on ${S_(d.promoStyle).name}.` : ""}`;
+    }
+  },
+
+  /* ---------- BUYER ---------- */
+  buyer: {
+    html(){
+      const r = R_(), d = D_("buyer"), m = costMult(M_(), r), shut = !!crisisOn(M_(), "factory", r), b = B_();
+      const pipe = pipeList(b).sort((x, y) => x.ready - y.ready);
+      return `${head("buyer")}
+        ${shut ? `<div class="notice red">🏭 The far factory is closed this round. Only the near factory can take orders.</div>` : ""}
+        ${m > 1 ? `<div class="notice yellow">🧶 Factory prices are up 25% this round.</div>` : ""}
+        <h3>🏭 Factories</h3>
+        <div class="choice"><div class="batch"><b>🌏 Far factory</b><br><span class="small">Cheap · ready at the port in 2 rounds, then Shipping brings it home (sea +1 round or air) · at least ${FAR_MIN} per style</span></div>
+        <div class="batch"><b>🇲🇾 Near factory</b><br><span class="small">Pricey · arrives at the warehouse next round by truck · at least ${NEAR_MIN} per style</span></div></div>
+        <h3>🛒 Your orders this round</h3>
+        ${collList().map(s => `<div class="batch"><b>${sIcon(s)}</b>
+          <div class="qrow"><span>🌏 Far <span class="small muted">${money(r2(S_(s).far * m))} each, ${FAR_MIN}+</span></span>${shut ? '<span class="muted">closed</span>' : stepper("buyer.far." + s, (d.far || {})[s] || 0, 50, {floor: FAR_MIN})}</div>
+          <div class="qrow"><span>🇲🇾 Near <span class="small muted">${money(r2(S_(s).near * m))} each, ${NEAR_MIN}+</span></span>${stepper("buyer.near." + s, (d.near || {})[s] || 0, 10, {floor: NEAR_MIN})}</div></div>`).join("")}
+        <p class="muted">You can only order styles in the collection – ask the Designer. Orders can't be cancelled. You can't see stock levels: ask the Warehouse, Shop and Online what's selling.</p>
+        <div class="bill" id="bBill"></div>
+        <h3>⏳ Orders being made</h3>
+        ${pipe.length ? `<table>${pipe.map(x => `<tr><td>${x.q} × ${sIcon(x.s)}</td><td>${x.route === "far" ? "🌏 far → at the port in round " + x.ready : "🇲🇾 near → in the warehouse in round " + x.ready}</td></tr>`).join("")}</table>` : `<p class="muted">Nothing being made.</p>`}
+        ${shareBtn("buyer")}`;
+    },
+    wire(){ wireShare("buyer"); this.update(); },
+    update(){
+      const d = D_("buyer"), m = costMult(M_(), R_()), shut = !!crisisOn(M_(), "factory", R_());
+      let t = 0, lines = "";
+      collList().forEach(s => {
+        const f = shut ? 0 : ((d.far || {})[s] || 0), n = (d.near || {})[s] || 0;
+        if (f >= FAR_MIN) { const c = r2(f * S_(s).far * m); t += c; lines += `<div><span>${f} ${S_(s).name} far</span><span>${money(c)}</span></div>`; }
+        if (n >= NEAR_MIN) { const c = r2(n * S_(s).near * m); t += c; lines += `<div><span>${n} ${S_(s).name} near</span><span>${money(c)}</span></div>`; }
+      });
+      const bill = $("#bBill");
+      if (bill) bill.innerHTML = (lines || `<div><span>No orders yet</span><span>$0</span></div>`) + `<div class="total"><span>Buyer spends</span><span>${money(t)}</span></div>`;
+    },
+    share(){
+      const d = D_("buyer"), b = B_();
+      const plan = collList().map(s => { const f = (d.far || {})[s] || 0, n = (d.near || {})[s] || 0; return f || n ? `${S_(s).name}: ${f ? f + " far" : ""}${f && n ? " + " : ""}${n ? n + " near" : ""}` : ""; }).filter(Boolean);
+      const pipe = pipeList(b).map(x => `${x.q} ${S_(x.s).name} (${x.route === "far" ? "port" : "warehouse"} round ${x.ready})`);
+      return `🛒 Planning to order: ${plan.join(" · ") || "nothing yet"}.\nAlready being made: ${pipe.join(" · ") || "nothing"}.`;
+    }
+  },
+
+  /* ---------- SHIPPING ---------- */
+  shipping: {
+    html(){
+      const r = R_(), d = D_("shipping"), b = B_(), now = portNow(b, r), next = portNext(b, r);
+      const port = !!crisisOn(M_(), "port", r), air = airRate(M_(), r);
+      const sea = Object.values(b.sea || {}).sort((x, y) => x.arrive - y.arrive);
+      return `${head("shipping")}
+        ${port ? `<div class="notice yellow">⚓ Port congestion: sea shipments sent this round take 1 extra round, and air costs ${money(air)} a piece.</div>` : ""}
+        <div class="choice"><div class="batch"><b>🚢 Sea</b><br><span class="small">${money(SEA_EARLY)}/piece if booked a round early, ${money(SEA_LATE)} last minute · arrives next round</span></div>
+        <div class="batch"><b>✈️ Air</b><br><span class="small">${money(air)}/piece · arrives this round, in time to sell</span></div></div>
+        <h3>⚓ At the port now – choose air or sea</h3>
+        ${now.length ? now.map(x => `<div class="batch"><div class="row between"><b>${x.q} × ${sIcon(x.s)}</b>${b.prebook && b.prebook[x.id] ? '<span class="pill green">sea booked early</span>' : ""}</div>
+          <label>How many by air? (the rest go by sea)</label>
+          <div class="row">${stepper("shipping.air." + x.id, (d.air || {})[x.id] || 0, 10, {max: x.q})}
+          <div class="chips" style="margin:0">${[0, 0.5, 1].map(f => `<button data-airq="${x.id}" data-v="${Math.round(x.q * f / 10) * 10}">${f === 0 ? "None" : f === 1 ? "All" : "Half"}</button>`).join("")}</div></div></div>`).join("") : `<p class="muted">Nothing at the port this round.</p>`}
+        <h3>📅 Ready at the port next round – book sea early?</h3>
+        ${next.length ? next.map(x => `<label class="toggle"><input type="checkbox" data-book="${x.id}" ${(d.book || {})[x.id] || (b.prebook || {})[x.id] ? "checked" : ""} ${(b.prebook || {})[x.id] ? "disabled" : ""}> ${x.q} × ${sIcon(x.s)} – book now for ${money(x.q * SEA_EARLY)} (saves ${money(x.q * (SEA_LATE - SEA_EARLY))})</label>`).join("") : `<p class="muted">Nothing ready next round. Ask the Buyer what's coming!</p>`}
+        <h3>🌊 On the way by sea</h3>
+        ${sea.length ? `<table>${sea.map(x => `<tr><td>${x.q} × ${sIcon(x.s)}</td><td>arrives round ${x.arrive}</td></tr>`).join("")}</table>` : `<p class="muted">Nothing at sea.</p>`}
+        <div class="bill" id="shBill"></div>
+        <p class="muted">You can't see what's selling. Ask the Warehouse, Shop and Online which style is running out before you pay for air.</p>
+        ${shareBtn("shipping")}`;
+    },
+    wire(){
+      app.querySelectorAll("[data-airq]").forEach(x => x.onclick = () => {
+        const v = +x.dataset.v, path = "shipping.air." + x.dataset.airq;
+        setPath(path, v); const inp = app.querySelector(`input[data-path="${path}"]`); if (inp) inp.value = v;
+        draftChanged("shipping");
+      });
+      app.querySelectorAll("[data-book]").forEach(x => x.onchange = () => { setPath("shipping.book." + x.dataset.book, x.checked); draftChanged("shipping"); });
+      wireShare("shipping"); this.update();
+    },
+    update(){
+      const b = B_(), r = R_(), d = D_("shipping"), air = airRate(M_(), r);
+      let lines = "", t = 0;
+      portNow(b, r).forEach(x => {
+        const a = Math.min(x.q, (d.air || {})[x.id] || 0), s = x.q - a, pre = (b.prebook || {})[x.id];
+        if (a) { t += a * air; lines += `<div><span>${a} ${S_(x.s).name} by air</span><span>${money(a * air)}</span></div>`; }
+        if (s) { const c = pre ? 0 : s * SEA_LATE; t += c; lines += `<div><span>${s} ${S_(x.s).name} by sea${pre ? " (already paid)" : ""}</span><span>${money(c)}</span></div>`; }
+      });
+      portNext(b, r).forEach(x => { if ((d.book || {})[x.id] && !(b.prebook || {})[x.id]) { t += x.q * SEA_EARLY; lines += `<div><span>Book early: ${x.q} ${S_(x.s).name}</span><span>${money(x.q * SEA_EARLY)}</span></div>`; } });
+      const bill = $("#shBill");
+      if (bill) bill.innerHTML = (lines || `<div><span>No freight this round</span><span>$0</span></div>`) + `<div class="total"><span>Shipping spends</span><span>${money(t)}</span></div>`;
+    },
+    share(){
+      const b = B_(), r = R_(), d = D_("shipping");
+      const now = portNow(b, r).map(x => { const a = Math.min(x.q, (d.air || {})[x.id] || 0); return `${x.q} ${S_(x.s).name} (${a ? a + " by air, " : ""}${x.q - a} by sea)`; });
+      const sea = Object.values(b.sea || {}).map(x => `${x.q} ${S_(x.s).name} → round ${x.arrive}`);
+      return `🚢 At the port now: ${now.join(" · ") || "nothing"}.\nAt sea: ${sea.join(" · ") || "nothing"}.\nAir arrives this round and can go straight to the shop.`;
+    }
+  },
+
+  /* ---------- WAREHOUSE ---------- */
+  warehouse: {
+    html(){
+      const b = B_(), r = R_(), d = D_("warehouse"), inc = arrivingNow(b, r), space = warehouseSpace(M_(), r);
+      const styles = STYLE_ORDER.filter(s => (b.wh || {})[s] || inc[s] || (b.shop || {})[s] || (b.onl || {})[s] || (b.collection || {})[s]);
+      const won = Object.entries(M_().orders || {}).filter(([, o]) => o.status === "won" && o.winner === myBrand());
+      return `${head("warehouse")}
+        ${crisisOn(M_(), "leak", r) ? `<div class="notice yellow">💧 Leak: warehouse space is only ${space} this round.</div>` : ""}
+        <h3>🚚 Arriving this round</h3>
+        <p>${Object.keys(inc).length ? Object.entries(inc).map(([s, q]) => `<b>${q}</b> ${sIcon(s)}`).join(" · ") : '<span class="muted">Nothing booked to arrive.</span>'}
+        <br><span class="muted small">Anything Shipping sends by air also lands this round – ask them. Arrivals can be sent out straight away.</span></p>
+        <h3>📦 Send stock out</h3>
+        ${styles.map(s => { const here = ((b.wh || {})[s] || 0) + (inc[s] || 0);
+          return `<div class="batch"><div class="row between"><b>${sIcon(s)}</b><span class="small">Warehouse <b>${here}</b>${inc[s] ? ` (incl. ${inc[s]} arriving)` : ""} · Shop ${(b.shop || {})[s] || 0} · Online ${(b.onl || {})[s] || 0}</span></div>
+          <div class="qrow"><span>➡ 🏬 To shop</span>${stepper("warehouse.shop." + s, (d.shop || {})[s] || 0, 50)}</div>
+          <div class="qrow"><span>➡ 💻 To online</span>${stepper("warehouse.onl." + s, (d.onl || {})[s] || 0, 50)}</div></div>`; }).join("")}
+        <p class="muted">If you send more than you have, the game sends what's there (shop first).</p>
+        <div id="whGauges"></div>
+        ${won.length ? `<h3>🤝 Big orders to set aside</h3>${won.map(([oid, o]) => { const got = ((b.res || {})[oid] || {}).q || 0;
+          return `<div class="batch"><b>${esc(o.who)}</b>: ${o.q} × ${sIcon(o.s)} · due round ${o.deadline} · set aside so far <b>${got}</b><br>
+          <label>Set aside more now</label>${stepper("warehouse.res." + oid, (d.res || {})[oid] || 0, 50, {max: o.q - got})}
+          <span class="small muted">It's delivered as soon as all ${o.q} are set aside.</span></div>`; }).join("")}` : ""}
+        ${Object.keys(b.shop || {}).length ? `<details style="margin-top:10px"><summary>Bring unsold stock back from the shop</summary>
+          <div class="scroll"><table>${Object.entries(b.shop || {}).filter(([, q]) => q > 0).map(([s, q]) => `<tr><td class="styleCell">${sIcon(s)} (${q} in shop)</td><td>${stepper("warehouse.back." + s, (d.back || {})[s] || 0, 50, {max: q})}</td></tr>`).join("")}</table></div></details>` : ""}
+        ${shareBtn("warehouse")}`;
+    },
+    wire(){ wireShare("warehouse"); this.update(); },
+    update(){
+      const b = B_(), r = R_(), d = D_("warehouse"), inc = arrivingNow(b, r), space = warehouseSpace(M_(), r);
+      let shopAfter = sumObj(b.shop) - sumObj(d.back), whAfter = sumObj(b.wh) + sumObj(inc) + sumObj(b.onl) + sumObj(d.back) - sumObj(d.shop);
+      Object.values(b.res || {}).forEach(x => whAfter += (x && x.q) || 0);
+      shopAfter += sumObj(d.shop);
+      const g = $("#whGauges"); if (!g) return;
+      const gauge = (lbl, v, cap) => `<div class="small"><b>${lbl}</b>: ${Math.max(0, v)} of ${cap}${v > cap ? ` <b class="bad">– over! ${lbl === "Shop floor" ? "Extra won't fit" : "Extra space costs " + money(EXTRA_SPACE_COST) + "/piece"}</b>` : ""}</div><div class="gauge ${v > cap ? "over" : ""}"><i style="width:${Math.min(100, Math.max(0, v) / cap * 100)}%"></i></div>`;
+      g.innerHTML = gauge("Warehouse (incl. online stock)", whAfter, space) + gauge("Shop floor", shopAfter, SHOP_SPACE) + `<p class="muted small">Storage costs ${money(STORAGE_COST)} per piece per round, wherever it is.</p>`;
+    },
+    share(){
+      const b = B_(), r = R_(), inc = arrivingNow(b, r);
+      const here = STYLE_ORDER.filter(s => (b.wh || {})[s] || inc[s]).map(s => `${S_(s).name} ${((b.wh || {})[s] || 0) + (inc[s] || 0)}`);
+      return `📦 In the warehouse (incl. arrivals): ${here.join(" · ") || "empty"}.\nShop floor: ${sumObj(b.shop)}/${SHOP_SPACE} · Online stock: ${sumObj(b.onl)}.\nShop & Online – tell me what you need!`;
+    }
+  },
+
+  /* ---------- SHOP ---------- */
+  shop: {
+    html(){ return channelHTML("shop"); },
+    wire(){
+      wireShare("shop");
+      const ask = $("#askStock");
+      if (ask) ask.onclick = async () => {
+        const b = B_(), last = salesLast("shop");
+        const low = collList().filter(s => ((b.shop || {})[s] || 0) < Math.max(50, (last[s] ? last[s].want : 0) * 0.8));
+        await postChat(`🏬 Shop needs more stock: ${low.map(s => `${S_(s).name} (only ${(b.shop || {})[s] || 0} left)`).join(", ") || "please top up the shop floor"}. Warehouse, can you send some?`, "ask");
+        ask.textContent = "✓ Asked the Warehouse"; setTimeout(() => { if (ask.isConnected) ask.textContent = "🙋 Ask Warehouse for stock"; }, 2500);
+      };
+      channelUpdate("shop");
+    },
+    update(){ channelUpdate("shop"); },
+    share(){ return channelShare("shop"); }
+  },
+
+  /* ---------- ONLINE ---------- */
+  online: {
+    html(){
+      const r = R_(), d = D_("online"), riders = !!crisisOn(M_(), "riders", r), b = B_();
+      const open = Object.entries(M_().orders || {}).filter(([, o]) => o.status === "open" && o.round === r);
+      const won = Object.entries(M_().orders || {}).filter(([, o]) => o.winner === myBrand() && o.status === "won");
+      return channelHTML("online") + `
+        <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:4px"><h3>🚚 Delivery speed</h3>
+          ${riders ? `<div class="notice yellow">🛵 Rider shortage: no next-day delivery this round, and 3-day costs ${money(DELIVERY_SLOW * 2)} a piece.</div>` : ""}
+          <div class="choice">
+            <button data-fast="0" class="${!d.fast || riders ? "on" : ""}"><b>3-day</b>${money(riders ? DELIVERY_SLOW * 2 : DELIVERY_SLOW)} per piece</button>
+            <button data-fast="1" class="${d.fast && !riders ? "on" : ""}" ${riders ? "disabled" : ""}><b>Next-day</b>${money(DELIVERY_FAST)} per piece · +1 rating, 10% more online customers</button>
+          </div>
+          <h3>🤝 Big orders – bid this round</h3>
+          ${open.length ? open.map(([oid, o]) => `<div class="batch"><b>${esc(o.who)}</b><br>${o.q} × ${sIcon(o.s)} · due by round ${o.deadline} · pays up to <b>${money(o.max)}</b> each
+            ${(b.collection || {})[o.s] ? "" : `<br><span class="small warn">Not in your collection yet – talk to the Designer and Buyer.</span>`}
+            <label>Your price per piece (leave at 0 = no bid)</label>${stepper("online.bids." + oid, (d.bids || {})[oid] || 0, 0.5, {price: false})}</div>`).join("") : `<p class="muted">No big orders open this round.</p>`}
+          <p class="muted">Lowest bid wins. A won order is a promise: the Warehouse must set the stock aside before the deadline, or the team pays 20% and loses 8 rating points.</p>
+          ${won.length ? `<h3>📋 Orders you've won</h3>${won.map(([oid, o]) => `<div class="batch">${o.q} × ${sIcon(o.s)} at ${money(o.price)} · due round ${o.deadline} · set aside: <b>${((b.res || {})[oid] || {}).q || 0}</b></div>`).join("")}` : ""}
+        </div>`;
+    },
+    wire(){
+      app.querySelectorAll("[data-fast]").forEach(x => x.onclick = () => { D_("online").fast = x.dataset.fast === "1"; app.querySelectorAll("[data-fast]").forEach(y => y.classList.toggle("on", y === x)); draftChanged("online"); });
+      // Bid inputs are money, not pieces
+      app.querySelectorAll('input[data-path^="online.bids."]').forEach(inp => { inp.step = "0.5"; inp.inputMode = "decimal"; inp.oninput = () => { setPath(inp.dataset.path, r2(Math.max(0, Number(inp.value) || 0))); draftChanged("online"); }; inp.onchange = () => { const oid = inp.dataset.path.split(".")[2], o = M_().orders[oid]; let v = Math.max(0, Number(inp.value) || 0); if (o && v > o.max) v = o.max; v = r2(v); inp.value = v; setPath(inp.dataset.path, v); draftChanged("online"); }; });
+      app.querySelectorAll('[data-step^="online.bids."]').forEach(btn => btn.onclick = () => { const path = btn.dataset.step, oid = path.split(".")[2], o = M_().orders[oid]; let v = r2(Math.max(0, (Number(getPath(path)) || (o ? o.max : 0)) + (+btn.dataset.by))); if (o && v > o.max) v = o.max; setPath(path, v); const inp = app.querySelector(`input[data-path="${path}"]`); if (inp) inp.value = v; draftChanged("online"); });
+      wireShare("online"); channelUpdate("online");
+    },
+    update(){ channelUpdate("online"); },
+    share(){ return channelShare("online"); }
+  }
+};
+
+// Shop and Online share one layout
+function channelHTML(role){
+  const key = role === "shop" ? "shop" : "onl", priceKey = role === "shop" ? "shopPrice" : "onlPrice";
+  const b = B_(), d = D_(role), last = salesLast(key), r = R_();
+  const styles = STYLE_ORDER.filter(s => (b.collection || {})[s] || (b[key] || {})[s]);
+  const gss = !!crisisOn(M_(), "gss", r);
+  return `${head(role)}
+    ${gss ? `<div class="notice yellow">🛍️ Great Singapore Sale: 50% more customers, but most only buy at 20% off or more.</div>` : ""}
+    <h3>${role === "shop" ? "🏬 Shop floor" : "💻 Online store"} and prices</h3>
+    ${styles.map(s => { const l = last[s];
+      return `<div class="batch"><div class="row between"><b>${sIcon(s)}</b>${trendTag(trendNow(M_(), s, r))}</div>
+      ${(b.collection || {})[s] ? "" : '<span class="pill yellow">dropped from the collection – sell it off</span>'}
+      <div class="small">In stock: <b>${(b[key] || {})[s] || 0}</b> · Last round: ${l ? `sold ${l.sold}${l.missed ? ` <span class="pill red">${l.missed} walked away</span>` : ""}` : "–"}</div>
+      <div class="qrow"><span>Price <span class="small muted">usual ${money(S_(s).price)}</span><br><span class="small muted" data-pinfo="${s}"></span></span>${stepper(role + ".price." + s, (d.price || {})[s] || (b[priceKey] || {})[s] || S_(s).price, 1, {price: true})}</div></div>`; }).join("")}
+    <p class="muted">Prices from ${Math.round(PRICE_MIN * 100)}% to ${Math.round(PRICE_MAX * 100)}% of the usual price. Cheaper = more customers. An average discount over 30% costs 2 rating points.</p>
+    <h3>👀 Rival ${role === "shop" ? "shop" : "online"} prices last round</h3>
+    <div class="scroll"><table><tr><th>Brand</th>${styles.map(s => `<th class="num">${S_(s).icon}</th>`).join("")}</tr>
+    ${otherBrands().map(x => { const ob = V.g.brands[x]; return `<tr><td>${esc(ob.name)}</td>${styles.map(s => `<td class="num">${(ob.collection || {})[s] || (ob[key] || {})[s] ? money((ob[priceKey] || {})[s] || S_(s).price) : "–"}</td>`).join("")}</tr>`; }).join("")}</table></div>
+    <p class="muted small">Prices rivals used last round. They may change this round.</p>
+    ${role === "shop" ? `<button class="ghost small" id="askStock">🙋 Ask Warehouse for stock</button>` : ""}
+    ${shareBtn(role)}`;
+}
+function channelUpdate(role){
+  const d = D_(role);
+  app.querySelectorAll(`[data-panel="${role}"] [data-pinfo]`).forEach(el => {
+    const s = el.dataset.pinfo, p = (d.price || {})[s] || S_(s).price, u = S_(s).price, diff = Math.round((p / u - 1) * 100);
+    el.innerHTML = diff === 0 ? "usual price" : diff < 0 ? `<span class="good">${-diff}% off – Sale!</span>` : `<span class="warn">${diff}% above usual</span>`;
+  });
+}
+function channelShare(role){
+  const key = role === "shop" ? "shop" : "onl", b = B_(), d = D_(role), last = salesLast(key);
+  const lastTxt = Object.entries(last).map(([s, l]) => `${S_(s).name} ${l.sold}${l.missed ? " (SOLD OUT, " + l.missed + " walked away)" : ""}`);
+  const now = STYLE_ORDER.filter(s => (b[key] || {})[s]).map(s => `${S_(s).name} ${(b[key] || {})[s]}`);
+  const prices = Object.entries(d.price || {}).filter(([s]) => (b.collection || {})[s] || (b[key] || {})[s]).map(([s, p]) => `${S_(s).name} ${money(p)}`);
+  return `${role === "shop" ? "🏬 Shop" : "💻 Online"} – last round sold: ${lastTxt.join(" · ") || "nothing"}.\nIn stock now: ${now.join(" · ") || "nothing!"}.\nMy prices: ${prices.join(" · ")}.${role === "online" ? `\nDelivery: ${d.fast ? "next-day" : "3-day"}.` : ""}`;
+}
+
+/* ======================= START ======================= */
+(function boot(){
+  const t = Keep.getItem("bw-teacher"), s = Keep.getItem("bw-player");
+  if (t) return teacherRun(t);
+  if (s) { try { const o = JSON.parse(s); return studentRun(o.code, o.id); } catch(e){} }
+  const qc = new URLSearchParams(location.search).get("code");
+  if (qc) return studentJoin(qc.toUpperCase().slice(0, 4));
+  home();
+})();
+</script>
+</body>
+</html>

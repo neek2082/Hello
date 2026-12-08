@@ -64,6 +64,13 @@
   (`ShelfReader`, only A–D, 0–9 and "-", accepted after 2 matching reads). Zoom buttons, and
   "Camera sees: …" shows what was read.
 
+- `brand-wars.html`: "Brand Wars", a single-file team-vs-team clothing supply chain game (kept in the
+  main folder, one file so it can be pasted into other platforms), the next tier after `stock-up.html`.
+  2–6 teams of up to 6 students; roles Designer, Buyer, Shipping, Warehouse, Shop, Online (merged in
+  smaller teams), shared team wallet with cash squeeze, team chat, crisis cards, lecturer PIN and join
+  codes like Stock-up. Uses the Firebase JavaScript library and its own project (`small-talk-gilppg`);
+  setup steps and rules are in the course project's `brand-wars-setup.txt`.
+
 - `tools/warehouse-picking-agent/`: two single-file order-picking tools (no AI, all maths in the page,
   one file each so they can be pasted into other platforms). `picking-route-planner.html` compares
   discrete picking (one trip per order) with batch picking (one combined trip); `zone-picking-planner.html`
