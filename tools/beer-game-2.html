@@ -88,15 +88,15 @@
   .chain{display:grid;grid-template-columns:repeat(5,1fr);margin:0;padding:0;list-style:none}
   .node{position:relative;display:grid;justify-items:center;gap:6px;min-width:0;text-align:center;font-size:11px}
   .node:not(:last-child)::after{content:"";position:absolute;top:22px;left:calc(50% + 26px);right:calc(-50% + 26px);border-top:3px dashed var(--pale)}
-  .nicon{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:var(--navy);color:#fff}
-  .nicon svg{width:26px;height:26px}
+  .nicon{display:grid;place-items:center;width:52px;height:46px;border-radius:10px}
+  .nicon svg{width:48px;height:42px}
   .node b{font-weight:600} .node b small{display:block;font-size:inherit}
-  .node.you .nicon{background:var(--blue);outline:3px solid var(--pale);outline-offset:2px}
+  .node.you .nicon{background:#fff6d6;outline:3px solid #f5b301;outline-offset:2px}
   .node.you b{font-weight:800;color:var(--blue)}
-  .node.end .nicon{background:#fff;color:var(--navy);border:2px dashed var(--line)}
+  .node.end .nicon{background:#fff}
   .flow{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:13px;color:var(--muted)}
   @media (min-width:600px){
-    .node{font-size:14px} .nicon{width:56px;height:56px} .nicon svg{width:32px;height:32px}
+    .node{font-size:14px} .nicon{width:64px;height:56px} .nicon svg{width:60px;height:52px}
     .node:not(:last-child)::after{top:28px;left:calc(50% + 34px);right:calc(-50% + 34px)}
   }
 
@@ -115,6 +115,51 @@
   .pic .po-qty{font-size:22px;font-weight:800} .pic .po-unit{font-size:9px}
   .sronly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
   .pickey{font-size:13px;color:var(--muted);margin:4px 0 14px}
+
+  /* the weekly scene (colourful game look) */
+  .sceneCard{padding:12px}
+  .sceneCard h2{margin:2px 4px 10px;font-size:18px}
+  .sceneSvg{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+  .sceneNote{font-size:14px;margin:10px 4px 2px}
+  @media (min-width:700px){ .sceneSvg{max-width:640px;margin:0 auto} .roadSvg{max-width:560px;margin:0 auto}
+    .chip span{font-size:14px} .chip b{font-size:36px} .chip small{font-size:13px} }
+  .flow3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .chip{border-radius:12px;padding:8px 6px;text-align:center;min-width:0}
+  .chip span{display:block;font-size:12px;font-weight:700;color:var(--navy)}
+  .chip b{display:block;font-size:30px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+  .chip small{display:block;font-size:11px;color:var(--muted);line-height:1.25}
+  .chip.in{background:#e3ecff} .chip.in b{color:var(--blue)}
+  .chip.stock{background:#fff6d6} .chip.stock b{color:#8a5a00}
+  .chip.out{background:#dcf3e6} .chip.out b{color:var(--good)}
+  .chip .art{height:48px;max-width:80px;margin:2px auto}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .mini{text-align:center}
+  .mini h3{margin:0 0 4px;font-size:16px}
+  .mini p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+  .art{display:block;width:100%;max-width:130px;height:80px;margin:0 auto}
+  .art.tall{height:96px}
+  .owedTile.bad{background:#fff4f2;border-color:#f0a39a}
+  .owedTile.good{background:#f1fbf5;border-color:#9fd8b8}
+  .bigN{display:block;font-size:30px;font-weight:900;line-height:1.1}
+  .owedTile.bad .bigN{color:var(--bad)} .owedTile.good .bigN{color:var(--good)}
+  .roadCard h3{margin:0 0 8px;font-size:16px;color:var(--navy)}
+  .roadSvg{display:block;width:100%;height:auto}
+  .costTile{display:flex;align-items:center;gap:12px}
+  .costTile .art{max-width:90px;height:60px;margin:0;flex:none}
+  .costTile b{font-size:26px;color:var(--navy);display:block}
+  .youPin{position:absolute;top:-16px;left:50%;transform:translateX(-50%);background:var(--bad);color:#fff;font-size:10px;font-weight:900;letter-spacing:.05em;padding:1px 7px;border-radius:8px;white-space:nowrap;z-index:1}
+  @media (prefers-reduced-motion:no-preference){
+    .driveIn{animation:driveIn 1.4s ease-out both}
+    .driveOut{animation:driveOut 1.5s ease-out .6s both}
+    .smoke{animation:puff 3s ease-in-out infinite}
+    .roadLine{animation:roadMove 1.4s linear infinite}
+    .youPin{animation:pinBob 1.2s ease-in-out infinite alternate}
+  }
+  @keyframes driveIn{from{transform:translateX(-150px)}to{transform:none}}
+  @keyframes driveOut{from{transform:translateX(-110px);opacity:.3}to{transform:none;opacity:1}}
+  @keyframes puff{0%,100%{transform:translateY(0);opacity:.95}50%{transform:translateY(-5px);opacity:.55}}
+  @keyframes roadMove{to{stroke-dashoffset:-28}}
+  @keyframes pinBob{from{transform:translate(-50%,0)}to{transform:translate(-50%,-4px)}}
 
   .stepper{display:flex;gap:6px;align-items:center}
   .stepper input{text-align:center;font-size:24px;font-weight:700}
@@ -524,6 +569,181 @@ function weeklyRows(list){
   });
   return rows;
 }
+
+/* ======================= GAME ART (drawn in the page) ======================= */
+const ART = (() => {
+  const C = {navy: "#0b2f6b", blue: "#1d5bd6", mid: "#3f7be8", sky: "#eaf1ff", pale: "#cfe0ff", white: "#fff",
+    crate: "#f5b301", crateDark: "#8a5a00", cap: "#6b3e12", red: "#e0453a", redPale: "#fde3e0",
+    grass: "#9fd8a8", grassDark: "#6cbf7a", road: "#c9d3e6", wheel: "#13254a", glass: "#bfe0ff", lit: "#ffd23f", copper: "#d98b3a"};
+
+  // One beer crate: yellow box, bottle caps along the top. "owed" = a red dashed outline (cases you still owe).
+  function crate(x, y, w, h, owed){
+    if (owed) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${C.redPale}" stroke="${C.red}" stroke-width="2" stroke-dasharray="4 3"/>`;
+    let caps = "";
+    const n = Math.max(2, Math.round(w / 9));
+    for (let i = 0; i < n; i++) {
+      const cx = x + w * (i + 0.5) / n;
+      caps += `<rect x="${cx - 2}" y="${y - 5}" width="4" height="6" rx="1" fill="${C.cap}"/>`;
+    }
+    return `<g>${caps}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${C.crate}" stroke="${C.crateDark}" stroke-width="2"/>
+      <path d="M${x + 4} ${y + h * 0.5}h${w - 8}" stroke="${C.crateDark}" stroke-width="1.5" opacity=".6"/>
+      <rect x="${x + w * 0.3}" y="${y + h * 0.18}" width="${w * 0.4}" height="${h * 0.22}" rx="2" fill="#fff" opacity=".55"/></g>`;
+  }
+  // 1 crate = 1–10 cases, 2 = 11–20, 3 = 21–40, 4 = 41–80, 5 = more than 80
+  const level = n => n <= 0 ? 0 : n <= 10 ? 1 : n <= 20 ? 2 : n <= 40 ? 3 : n <= 80 ? 4 : 5;
+  const PILE = [[36, 38], [4, 38], [68, 38], [20, 13], [52, 13]];
+  function pile(n, owed, label){
+    const k = level(n);
+    let body = `<ellipse cx="50" cy="63" rx="48" ry="3" fill="#000" opacity=".08"/>`;
+    if (!k) body += `<text x="50" y="44" text-anchor="middle" font-size="12" fill="#8a97b3" font-weight="700">none</text>`;
+    else if (k === 2) body += crate(18, 38, 30, 24, owed) + crate(52, 38, 30, 24, owed);
+    else for (let i = 0; i < k; i++) body += crate(PILE[i][0], PILE[i][1], 30, 24, owed);
+    return `<svg class="art" viewBox="0 0 100 66" role="img" aria-label="${label}">${body}</svg>`;
+  }
+  // A truck facing right, with up to 5 crates on the back
+  function truckG(n, body){
+    const k = level(n), slots = [[6, 22], [26, 22], [46, 22], [16, 4], [36, 4]];
+    let g = "";
+    for (let i = 0; i < k; i++) g += crate(slots[i][0], slots[i][1], 18, 16, false);
+    return g + `<rect x="2" y="38" width="66" height="8" rx="2" fill="${body}"/>
+      <path d="M68 46V20h16l12 13v13z" fill="${body}"/><path d="M73 24h9l8 9H73z" fill="${C.glass}"/>
+      <rect x="88" y="38" width="8" height="4" rx="1" fill="${C.lit}"/>
+      <circle cx="18" cy="50" r="7" fill="${C.wheel}"/><circle cx="18" cy="50" r="3" fill="#fff"/>
+      <circle cx="80" cy="50" r="7" fill="${C.wheel}"/><circle cx="80" cy="50" r="3" fill="#fff"/>`;
+  }
+  // Buildings, each drawn in a 120 x 100 box with the ground at y = 100
+  const BUILD = {
+    factory: () => `
+      <g class="smoke"><circle cx="96" cy="8" r="6" fill="#dfe5f0"/><circle cx="104" cy="-2" r="8" fill="#e8edf5"/><circle cx="92" cy="-8" r="5" fill="#eef2f8"/></g>
+      <rect x="88" y="10" width="14" height="40" fill="#9aa8c4"/><rect x="88" y="10" width="14" height="5" fill="${C.red}"/>
+      <path d="M6 100V48l22-14v14l22-14v14l22-14v14h36v52z" fill="${C.navy}"/>
+      <path d="M6 48l22-14v14l22-14v14l22-14v14" fill="none" stroke="${C.blue}" stroke-width="4" stroke-linejoin="round"/>
+      ${[16, 40, 64, 88].map(x => `<rect x="${x}" y="62" width="14" height="12" rx="2" fill="${C.lit}"/>`).join("")}
+      <rect x="48" y="80" width="22" height="20" fill="${C.blue}"/><path d="M48 86h22M48 92h22" stroke="${C.navy}" stroke-width="2"/>`,
+    distributor: () => `
+      <rect x="8" y="38" width="104" height="62" fill="#e3ebfb"/><path d="M2 40L60 18l58 22z" fill="${C.blue}"/>
+      <rect x="18" y="56" width="38" height="44" fill="${C.navy}"/>${[62, 70, 78, 86, 94].map(y => `<path d="M18 ${y}h38" stroke="${C.mid}" stroke-width="2"/>`).join("")}
+      <rect x="66" y="52" width="38" height="20" rx="3" fill="#fff"/><text x="85" y="66" text-anchor="middle" font-size="10" font-weight="800" fill="${C.blue}">DEPOT</text>
+      <rect x="74" y="80" width="22" height="20" fill="${C.blue}"/>`,
+    wholesaler: () => `
+      <rect x="6" y="42" width="108" height="58" fill="#dbe6fb"/><path d="M4 44Q60 4 116 44z" fill="${C.navy}"/>
+      <path d="M22 36Q60 12 98 36" fill="none" stroke="${C.blue}" stroke-width="3"/>
+      ${[16, 50, 84].map(x => `<rect x="${x}" y="62" width="22" height="38" fill="${C.blue}"/><path d="M${x} 70h22M${x} 78h22M${x} 86h22" stroke="${C.navy}" stroke-width="1.5"/>`).join("")}
+      ${crate(92, 86, 16, 13, false)}`,
+    retailer: () => `
+      <rect x="12" y="40" width="96" height="60" fill="#fff" stroke="${C.pale}" stroke-width="2"/>
+      <rect x="20" y="22" width="80" height="16" rx="3" fill="${C.navy}"/><text x="60" y="34" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">BEER SHOP</text>
+      ${[0, 1, 2, 3, 4, 5].map(i => `<path d="M${8 + i * 17.3} 40h17.3v10a8.65 8.65 0 0 1-17.3 0z" fill="${i % 2 ? "#fff" : C.blue}" stroke="${C.blue}" stroke-width="1"/>`).join("")}
+      <rect x="20" y="60" width="44" height="30" rx="2" fill="${C.glass}"/>
+      ${[26, 34, 42, 50].map(x => `<rect x="${x}" y="70" width="5" height="16" rx="2" fill="${C.copper}"/><rect x="${x + 1.5}" y="66" width="2" height="5" fill="${C.cap}"/>`).join("")}
+      <rect x="72" y="60" width="26" height="40" fill="${C.blue}"/><circle cx="92" cy="80" r="2" fill="#fff"/>`
+  };
+  function building(role){ return BUILD[role](); }
+  // A group of shoppers (one carrying a crate)
+  function shoppersG(n){
+    const ppl = [[10, C.blue], [34, C.crate], [58, "#1a9e6e"]];
+    return ppl.map(([x, c], i) => `<circle cx="${x + 10}" cy="14" r="8" fill="#f3c9a0"/><path d="M${x} 50v-20a10 10 0 0 1 20 0v20z" fill="${c}"/>
+      ${i === 1 && n > 0 ? crate(x - 2, 30, 24, 16, false) : ""}`).join("");
+  }
+  // Brewing tanks for the Factory
+  function tanksG(){
+    return [8, 40].map(x => `<rect x="${x}" y="8" width="26" height="40" rx="10" fill="${C.copper}"/><rect x="${x + 4}" y="16" width="6" height="24" rx="3" fill="#fff" opacity=".35"/>
+      <rect x="${x + 10}" y="48" width="6" height="8" fill="#9aa8c4"/>`).join("") + `<path d="M34 20h6" stroke="#9aa8c4" stroke-width="4"/>`;
+  }
+
+  // The weekly scene: what came in on the left, your building in the middle, what went out on the right.
+  // The weekly scene, all in one picture:
+  //   left   – the next two deliveries waiting (next week on the road, the week after parked above it)
+  //   middle – your building, this week's delivery parked in front, and your stock below it
+  //   right  – your customer (shoppers for the Retailer: more people = bigger order), with the order below
+  function scene(role, b, animate, customer){
+    const factory = role === "factory";
+    const pill = (cx, y, text, fill, color, size) => {
+      size = size || 15;
+      const w = text.length * size * 0.56 + 22;
+      return `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${size + 13}" rx="${(size + 13) / 2}" fill="${fill}"/>
+        <text x="${cx}" y="${y + size + 3}" text-anchor="middle" font-size="${size}" font-weight="800" fill="${color}">${text}</text>`;
+    };
+    const cloud = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="20" cy="12" rx="20" ry="10" fill="#fff"/><ellipse cx="36" cy="8" rx="14" ry="9" fill="#fff"/><ellipse cx="8" cy="14" rx="10" ry="7" fill="#fff"/></g>`;
+    // the two waiting deliveries
+    const waiting = (x, y, n, k) => factory
+      ? `<g transform="translate(${x + 14} ${y - 4}) scale(${k})">${tanksG()}</g>`
+      : `<g transform="translate(${x} ${y}) scale(${k})">${truckG(n, n ? C.mid : "#9aa8c4")}</g>`;
+    // customers: one person for every 2 cases ordered (up to 12)
+    let right = "";
+    if (role === "retailer") {
+      const n = b.demand > 0 ? Math.min(12, Math.max(1, Math.round(b.demand / 2))) : 0;
+      const cols = ["#1d5bd6", "#f5b301", "#1a9e6e", "#e0453a", "#7a4fd6", "#0b2f6b"];
+      const person = (x, y, k, c) => `<g transform="translate(${x} ${y}) scale(${k})"><circle cx="10" cy="-38" r="8" fill="#f3c9a0"/><path d="M0 0v-20a10 10 0 0 1 20 0v20z" fill="${c}"/></g>`;
+      const back = Math.max(0, n - 6), front = n - back;
+      for (let i = 0; i < back; i++) right += person(344 + i * 22, 160, .85, cols[(i + 3) % 6]);
+      for (let i = 0; i < front; i++) right += person(338 + i * 22, 172, 1, cols[i % 6]);
+      if (!n) right += `<text x="405" y="150" text-anchor="middle" font-size="13" fill="#8a97b3" font-weight="700">no shoppers</text>`;
+    } else {
+      right = `<g transform="translate(352 104) scale(.62)">${building(customer)}</g>`;
+    }
+    const orderLabel = role === "retailer" ? `Want: ${b.demand}` : `Order: ${b.demand}`;
+    return `<svg class="sceneSvg" viewBox="0 0 480 340" role="img" aria-label="${b.received} cases arrived, ${b.stock} in stock, ${b.arriving1} arriving next week, ${b.arriving2} the week after, order for ${b.demand} cases, ${b.shipped} shipped, ${b.owed} still owed">
+      <rect width="480" height="176" fill="#dceaff"/>
+      <circle cx="450" cy="28" r="14" fill="#ffd23f"/><circle cx="450" cy="28" r="20" fill="#ffd23f" opacity=".25"/>
+      ${cloud(200, 10, .8)}${cloud(330, 26, .6)}
+      <rect y="166" width="480" height="10" fill="${C.grass}"/>
+      <rect x="0" y="112" width="160" height="22" fill="${C.road}" opacity=".85"/>
+      <rect y="176" width="480" height="40" fill="${C.road}"/>
+      <path d="M0 196h480" stroke="#fff" stroke-width="3" stroke-dasharray="16 12" class="roadLine"/>
+      <rect y="216" width="480" height="124" fill="#fff"/>
+      <g transform="translate(176 44) scale(1.06)">${building(role)}</g>
+      ${pill(80, 48, "Week after: " + b.arriving2, "#fff", C.navy, 16)}
+      ${waiting(18, 86, b.arriving2, .78)}
+      ${waiting(18, 152, b.arriving1, .78)}
+      <g class="${animate ? "driveIn" : ""}"><g transform="translate(192 150)">${truckG(b.received, C.blue)}</g></g>
+      ${right}
+      ${pill(80, 224, "Next week: " + b.arriving1, "#e3ecff", C.navy, 16)}
+      ${pill(240, 224, (factory ? "Brewed: " : "Arrived: ") + b.received, C.blue, "#fff", 18)}
+      ${b.stock ? `<g transform="translate(200 254) scale(.8)">${pile(b.stock, false, "").replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>` : ""}
+      ${pill(240, 304, "In stock: " + b.stock, "#fff6d6", "#8a5a00", 18)}
+      ${pill(400, 224, orderLabel, "#fff", C.navy, 18)}
+      ${pill(400, 262, (role === "retailer" ? "Sold: " : "Shipped: ") + b.shipped, "#dcf3e6", "#1d7f4e", 16)}
+      ${b.owed ? pill(400, 300, "Still owed: " + b.owed, C.redPale, C.red, 16) : pill(400, 300, "Nothing owed ✓", "#dcf3e6", "#1d7f4e", 16)}
+    </svg>`;
+  }
+  // The road to you: trucks arriving next week and the week after (for the Factory: beer still brewing)
+  function road(role, a1, a2){
+    const factory = role === "factory";
+    const spot = (x, n, label) => `<g transform="translate(${x} 34)">${factory ? `<g transform="translate(14 0) scale(.9)">${tanksG()}</g>` : truckG(n, n ? C.blue : "#9aa8c4")}</g>
+      <rect x="${x + 8}" y="4" width="84" height="22" rx="11" fill="#fff" stroke="${C.pale}" stroke-width="2"/>
+      <text x="${x + 50}" y="20" text-anchor="middle" font-size="12" font-weight="800" fill="${C.navy}">${label}: ${n}</text>`;
+    return `<svg class="roadSvg" viewBox="0 0 400 100" role="img" aria-label="${a1} cases arrive next week and ${a2} the week after">
+      <rect width="400" height="100" rx="12" fill="#eef4ff"/><rect y="74" width="400" height="26" fill="${C.road}"/>
+      <path d="M0 87h400" stroke="#fff" stroke-width="3" stroke-dasharray="16 12"/>
+      ${spot(40, a2, "Week after")}${spot(220, a1, "Next week")}
+      <g transform="translate(352 32)"><rect width="38" height="42" rx="4" fill="${C.navy}"/><path d="M-3 4L19 -10L41 4z" fill="${C.blue}"/>
+      <text x="19" y="26" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">YOU</text></g>
+    </svg>`;
+  }
+  // The order slip from your customer
+  function order(qty, from){
+    return `<svg class="art tall" viewBox="0 0 100 90" role="img" aria-label="Order for ${qty} cases">
+      <g transform="rotate(-4 50 45)"><rect x="18" y="6" width="64" height="80" rx="4" fill="#fff" stroke="${C.pale}" stroke-width="2"/>
+      <rect x="18" y="6" width="64" height="18" rx="4" fill="${C.blue}"/><text x="50" y="19" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">ORDER</text>
+      <text x="50" y="52" text-anchor="middle" font-size="26" font-weight="900" fill="${C.navy}">${qty}</text>
+      <text x="50" y="66" text-anchor="middle" font-size="9" fill="#5a6b8c">cases</text>
+      <path d="M28 76h44" stroke="${C.pale}" stroke-width="2"/></g>
+      <circle cx="78" cy="70" r="12" fill="none" stroke="${C.red}" stroke-width="2.5" opacity=".85" transform="rotate(-15 78 70)"/>
+      <text x="78" y="73" text-anchor="middle" font-size="7" font-weight="900" fill="${C.red}" transform="rotate(-15 78 73)">NEW</text></svg>`;
+  }
+  // A stack of gold coins for your costs
+  function coins(dollars){
+    const k = dollars <= 0 ? 0 : dollars <= 50 ? 1 : dollars <= 150 ? 2 : dollars <= 400 ? 3 : dollars <= 1000 ? 4 : 5;
+    let g = "";
+    for (let i = 0; i < k; i++) { const y = 54 - i * 9; g += `<path d="M26 ${y}v5a24 6 0 0 0 48 0v-5" fill="#e0a800"/><ellipse cx="50" cy="${y}" rx="24" ry="6" fill="${C.lit}" stroke="#e0a800" stroke-width="1.5"/>`; }
+    if (!k) g = `<text x="50" y="44" text-anchor="middle" font-size="12" fill="#8a97b3" font-weight="700">$0</text>`;
+    return `<svg class="art" viewBox="0 0 100 66" role="img" aria-label="Costs so far">${g}</svg>`;
+  }
+  // A big green tick, for "nothing owed"
+  const tick = () => `<svg class="art" viewBox="0 0 100 66" role="img" aria-label="Nothing owed"><circle cx="50" cy="33" r="26" fill="#dcf3e6"/><path d="M37 34l9 9 18-19" fill="none" stroke="#1d7f4e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return {pile, building, scene, road, order, coins, level, shoppersG, tick};
+})();
 
 /* ======================= QR CODE (made in the page, no outside service) ======================= */
 // Byte mode, medium error correction, sizes 1–10 (up to about 200 characters).
@@ -1112,8 +1332,8 @@ function renderLobby(ctx){
 function chainHTML(role){
   return `<figure class="chainbox"><ol class="chain">${ROLES.slice().reverse().map(r => {
       const mine = r.key === role;
-      return `<li class="node ${mine ? "you" : ""}" ${mine ? 'aria-current="true"' : ""}><span class="nicon">${icon(r.key)}</span><b>${r.name}${mine ? " <small>(you)</small>" : ""}</b></li>`;
-    }).join("")}<li class="node end"><span class="nicon">${icon("shoppers")}</span><b>Shoppers</b></li></ol>
+      return `<li class="node ${mine ? "you" : ""}" ${mine ? 'aria-current="true"' : ""}>${mine ? '<span class="youPin">YOU</span>' : ""}<span class="nicon"><svg viewBox="0 -14 120 114" aria-hidden="true">${ART.building(r.key)}</svg></span><b>${r.name}</b></li>`;
+    }).join("")}<li class="node end"><span class="nicon"><svg viewBox="-4 0 92 54" aria-hidden="true">${ART.shoppersG(1)}</svg></span><b>Shoppers</b></li></ol>
     <figcaption class="flow"><span>Beer flows this way →</span><span>← Orders flow this way</span></figcaption></figure>`;
 }
 
@@ -1147,14 +1367,6 @@ function renderPlay(ctx){
   const asker = i === 0 ? "Shoppers want" : "The " + ROLES[i - 1].name + " ordered";
   const onWay = b.arriving1 + b.arriving2;
   // [label, picture, number, explanation, number already on the picture]
-  const items = [
-    ["Beer arrived", pile(b.received, false, b.received + " cases arrived"), b.received, "cases delivered to you this week"],
-    ["New order", purchaseOrder(b.demand, "Purchase order for " + b.demand + " cases"), b.demand, asker + " this many cases", true],
-    ["Shipped out", pile(b.shipped, false, b.shipped + " cases shipped"), b.shipped, i === 0 ? "cases sold to shoppers" : "cases sent to the " + ROLES[i - 1].name],
-    ["Still owed", pile(b.owed, true, b.owed + " cases still owed"), b.owed, "orders you couldn't fill yet. Costs " + money(OWED_COST) + " per case each week"],
-    ["In stock", pile(b.stock, false, b.stock + " cases in stock"), b.stock, "cases on your shelves. Costs " + money(STOCK_COST) + " per case each week"],
-    ["On the way to you", truck(onWay, onWay + " cases on the way"), onWay, b.arriving1 + " next week, " + b.arriving2 + " the week after"]
-  ];
   const isFactory = i === ROLES.length - 1;
   const hist = [];
   for (let w = t.week - 1; w >= 1; w--) {
@@ -1172,9 +1384,13 @@ function renderPlay(ctx){
     ${t.deadline ? `<div class="clock big" data-deadline="${t.deadline}"></div>` : ""}
     ${chainHTML(role)}
     ${cpuMine ? `<div class="card"><p>🤖 The computer is running your business for now.</p><button class="ghost small" id="takeBack">Take back control</button></div>` : ""}
-    <dl class="numbers">${items.map(it => `<div><dt>${it[0]}</dt><dd aria-hidden="true">${it[1]}</dd>
-      <dd class="num ${it[4] ? "sronly" : ""}">${it[2]}</dd><dd class="hint">${it[3]}</dd></div>`).join("")}</dl>
-    <p class="pickey">Pictures show a range: 1 crate = 1–10 cases, 2 = 11–20, 3 = 21–40, 4 = 41–80, 5 = more than 80. Dashed crates are cases you still owe.</p>
+    <div class="card sceneCard">
+      <h2>Week ${t.week} at your ${r.name}</h2>
+      ${ART.scene(role, b, newWeek, i > 0 ? ROLES[i - 1].key : "")}
+      <p class="sceneNote">${asker} <b>${b.demand}</b> cases this week. ${b.owed ? `You still owe <b class="bad">${b.owed}</b> cases from orders you couldn't fill.` : "You owe nothing – great!"}
+      Every case in stock costs ${money(STOCK_COST)} a week, and every case you owe costs ${money(OWED_COST)} a week.</p>
+    </div>
+    <p class="pickey">Crates show a range: 1 crate = 1–10 cases, 2 = 11–20, 3 = 21–40, 4 = 41–80, 5 = more than 80. ${i === 0 ? " On the right, each person stands for about 2 cases ordered." : ""}</p>
     ${canOrder ? `<form class="card" id="orderForm">
       <label for="orderInput" style="margin-top:0">${isFactory ? "How many cases do you want to brew? They will be ready in 2 weeks." : "How many cases do you want to order from the " + ROLES[i + 1].name + "?"}</label>
       <div class="stepper">
