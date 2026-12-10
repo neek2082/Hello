@@ -374,20 +374,26 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       return { ok: true, issues: [], r: r };
     }
 
-    /* Period by period. An order placed at the end of a period arrives at the start
-       of the period that is the lead time later. Cases still owed are filled first. */
+    /* Time runs in 7 steps per period, so an order can go in part-way through a period.
+       Demand is spread evenly through each period. An order placed at a step arrives exactly
+       lead-time periods later. Cases still owed are filled first. Periodic review orders
+       only at review times, up to S. */
+    var STEPS = 7;
     function simulate(key, r, policy) {
-      var p = state.products[key], d = p.demand, N = d.length, L = p.L;
+      var p = state.products[key], d = p.demand, N = d.length;
       var start = policy === "cont" ? r.upTo : r.S;
       var onHand = start, owed = 0, pipe = [];
-      var on = [start], pos = [start], pre = [];
-      for (var t = 1; t <= N; t++) {
-        // 1. Deliveries that arrive at the start of this period
+      var on = [[0, start]], pos = [[0, start]];
+      var total = N * STEPS;
+      var lead = Math.round(p.L * STEPS);
+      var reviewEvery = Math.round(p.review * STEPS);
+      for (var k = 1; k <= total; k++) {
+        // 1. Deliveries that arrive at this step
         for (var i = pipe.length - 1; i >= 0; i--) {
-          if (pipe[i].arrive === t) { onHand += pipe[i].qty; pipe.splice(i, 1); }
+          if (pipe[i].arrive === k) { onHand += pipe[i].qty; pipe.splice(i, 1); }
         }
-        // 2. This period's demand, plus anything still owed
-        var need = d[t - 1] + owed;
+        // 2. This step's share of demand, plus anything still owed
+        var need = d[Math.floor((k - 1) / STEPS)] / STEPS + owed;
         var deliver = Math.min(onHand, need);
         onHand -= deliver;
         owed = need - deliver;
@@ -395,24 +401,21 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
         var onOrder = 0;
         pipe.forEach(function (x) { onOrder += x.qty; });
         var position = onHand + onOrder - owed;
-        pre.push(position);
-        // 4. Decide the order for the end of this period
+        on.push([k / STEPS, onHand]);
+        pos.push([k / STEPS, position]);
+        // 4. Decide whether to order now
+        var order = 0;
         if (policy === "cont") {
-          if (position <= r.ROPss) {
-            pipe.push({ arrive: t + L, qty: r.EOQ });
-            position += r.EOQ;
-          }
-        } else {
-          var q = r.S - position;
-          if (q > 0) {
-            pipe.push({ arrive: t + L, qty: q });
-            position = r.S;
-          }
+          if (position <= r.ROPss) order = r.EOQ;
+        } else if (k % reviewEvery === 0) {
+          order = Math.max(0, r.S - position);
         }
-        on.push(onHand);
-        pos.push(position);
+        if (order > 0) {
+          pipe.push({ arrive: k + lead, qty: order });
+          pos.push([k / STEPS, position + order]);
+        }
       }
-      return { on: on, pos: pos, pre: pre };
+      return { on: on, pos: pos };
     }
 
     /* Simple line chart, with an optional dotted reference line. */
@@ -530,26 +533,22 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       var sim = simulate(p.key, r, policy);
       var N = state.products[p.key].demand.length;
       var yMax = 0;
-      sim.on.forEach(function (v) { if (v > yMax) yMax = v; });
-      sim.pos.forEach(function (v) { if (v > yMax) yMax = v; });
-      sim.pre.forEach(function (v) { if (v > yMax) yMax = v; });
+      sim.on.forEach(function (pt) { if (pt[1] > yMax) yMax = pt[1]; });
+      sim.pos.forEach(function (pt) { if (pt[1] > yMax) yMax = pt[1]; });
       var step = niceStep(yMax);
       var y1 = Math.max(step, Math.ceil(yMax / step) * step);
       var yTicks = [];
       for (var v = 0; v <= y1; v += step) yTicks.push(v);
       var xTicks = [];
       for (var t = 0; t <= N; t++) xTicks.push(t);
-      // Position: drops with demand to just before the order, then jumps up when the order is placed
-      var posPts = [[0, sim.pos[0]]];
-      for (var t2 = 1; t2 <= N; t2++) { posPts.push([t2, sim.pre[t2 - 1]]); posPts.push([t2, sim.pos[t2]]); }
       drawChart($(svgId), {
         x0: 0, x1: N, y1: y1, yTicks: yTicks, xTicks: xTicks,
         xLabel: unit().cap + " (0 = start)", yLabel: "Cases",
         refs: [{ y: policy === "cont" ? r.ROPss : r.S,
                  label: policy === "cont" ? "Reorder point with safety stock: " + fmt(r.ROPss, 0) : "Order-up-to level S: " + fmtMax(r.S) }],
         series: [
-          { points: sim.on.map(function (y, i) { return [i, y]; }), color: "r1", width: 3.5 },
-          { points: posPts, color: "r2", width: 2.5, dash: true }
+          { points: sim.on, color: "r1", width: 3.5 },
+          { points: sim.pos, color: "r2", width: 2.5, dash: true }
         ]
       });
     }
@@ -587,7 +586,7 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
         cc.innerHTML = ""; pc.innerHTML = "";
         return;
       }
-      gnote.textContent = "Both graphs start at their own level and show all 12 " + unit().p + ". The dashed line is inventory position.";
+      gnote.textContent = "Both graphs start at their own level and show all 12 " + unit().p + ". Orders can go in part-way through a " + unit().s + ", and stock arrives exactly the lead time after the order. Demand is spread evenly through each " + unit().s + ".";
       drawModelChart(p, "cc_" + p.key, "cont", r);
       drawModelChart(p, "pc_" + p.key, "per", r);
     }
