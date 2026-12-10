@@ -3,36 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>How Much to Order (EOQ) — Warehousing Tools</title>
+<title>EOQ Excel Helper — Warehousing Tools</title>
 <link rel="stylesheet" href="../css/style.css">
 <script src="../js/theme.js"></script>
 <style>
-/* How Much to Order (EOQ): one file with its own blue look.
+/* EOQ Excel Helper: one file with its own blue look.
    Shared header and light/dark switch come from css/style.css and js/theme.js. */
 :root {
-  --page: #f5f9fe;        /* page background */
-  --card: #ffffff;        /* step cards */
-  --field: #ffffff;       /* inputs */
-  --mist: #e8f1fb;        /* soft highlight background */
-  --line: #c9dbf0;        /* borders and table rules */
-  --ink: #12263f;         /* body text: 14.5:1 on --card */
-  --muted: #4f6582;       /* secondary text: 5.9:1 on --card */
-  --heading: #0b3a75;     /* headings: 11.6:1 on --card */
-  --accent: #1565c0;      /* links and outlines */
-  --accent-strong: #1565c0; /* filled buttons and step numbers */
+  --page: #f5f9fe;
+  --card: #ffffff;
+  --field: #ffffff;
+  --mist: #e8f1fb;
+  --line: #c9dbf0;
+  --ink: #12263f;
+  --muted: #4f6582;
+  --heading: #0b3a75;
+  --accent: #1565c0;
+  --accent-strong: #1565c0;
   --on-accent: #ffffff;
-  --band: #0b3a75;        /* title band */
+  --band: #0b3a75;
   --on-band: #ffffff;
   --on-band-soft: #d6e6fa;
   --focus-ring: #5aa2e8;
-  --r1: #0b3a75;          /* chart lines: total, retailer */
-  --r2: #1565c0;          /* ordering cost, wholesaler */
-  --r3: #3d8fe0;          /* holding cost, distributor */
-  --r4: #7fb8ec;          /* factory */
-  --shop: #4f6582;        /* shoppers (dashed) */
+  --good: #0b6b4a;
+  --bad: #8a3b12;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --good: #0b6b4a;        /* "correct" text: 6.5:1 on --card */
-  --bad: #8a3b12;         /* "not yet" text: 7.2:1 on --card */
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
 :root[data-theme="dark"] {
@@ -41,19 +37,14 @@
   --field: #0f1b2e;
   --mist: #1b2f4d;
   --line: #34507a;
-  --ink: #e6eef9;         /* 13.5:1 on --card */
-  --muted: #a9bbd3;       /* 7.8:1 on --card */
-  --heading: #cfe2fb;     /* 12.0:1 on --card */
-  --accent: #8cc0f5;      /* 7.6:1 on --card */
+  --ink: #e6eef9;
+  --muted: #a9bbd3;
+  --heading: #cfe2fb;
+  --accent: #8cc0f5;
   --accent-strong: #8cc0f5;
   --on-accent: #0b1a30;
   --band: #0a2a52;
   --focus-ring: #8cc0f5;
-  --r1: #e6eef9;
-  --r2: #8cc0f5;
-  --r3: #5aa2e8;
-  --r4: #c9dcf5;
-  --shop: #a9bbd3;
   --good: #7fd6b0;
   --bad: #f5b98f;
 }
@@ -71,7 +62,7 @@ body.eoq { background: var(--page); color: var(--ink); font-family: var(--font);
 
 /* Tabs in the title band */
 .tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-.eoq .band .tab { font: inherit; cursor: pointer; border-radius: 999px; padding: 9px 18px; border: 1.5px solid var(--on-band); background: transparent; color: var(--on-band); font-weight: 600; }
+.eoq .band .tab { font: inherit; cursor: pointer; border-radius: 999px; padding: 9px 18px; border: 1.5px solid var(--on-band); background: transparent; color: var(--on-band); font-weight: 600; min-height: 44px; }
 .eoq .band .tab:hover { background: rgba(255, 255, 255, 0.14); }
 .eoq .band .tab[aria-selected="true"] { background: var(--card); color: var(--heading); border-color: var(--card); }
 .eoq .band .tab:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
@@ -81,75 +72,33 @@ body.eoq { background: var(--page); color: var(--ink); font-family: var(--font);
 .eoq main button:hover { background: var(--mist); }
 .eoq main button.solid { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--on-accent); }
 .eoq main button.solid:hover { filter: brightness(0.93); }
-.eoq main button:disabled { opacity: 0.5; cursor: not-allowed; }
+.eoq main button.copy { min-height: 36px; padding: 4px 12px; font-size: 0.88rem; }
+.eoq main button.seg[aria-pressed="true"] { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--on-accent); }
 .eoq main button:focus-visible, .eoq input:focus-visible, .eoq select:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .eoq input[type=number], .eoq select { font: inherit; width: 100%; min-width: 0; min-height: 44px; padding: 7px 9px; border: 1.5px solid var(--line); border-radius: 7px; background: var(--field); color: var(--ink); font-variant-numeric: tabular-nums; }
 .eoq input[type=number]:hover, .eoq select:hover { border-color: var(--focus-ring); }
-.eoq input[type=range] { width: 100%; accent-color: var(--accent-strong); height: 28px; }
 
 /* Step cards */
 section.step { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
 .step-head { display: flex; gap: 14px; align-items: flex-start; }
 .num { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-strong); color: var(--on-accent); display: grid; place-items: center; font-weight: 600; }
 .step h2 { margin: 2px 0 2px; font-size: 1.2rem; font-weight: 600; color: var(--heading); }
-.step h3 { margin: 6px 0 0; font-size: 1rem; font-weight: 600; color: var(--heading); }
 .step-head p, .sub-note { margin: 0; color: var(--muted); max-width: 72ch; }
-.step p { margin: 0; max-width: 72ch; }
-.plain { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .small { font-size: 0.85rem; color: var(--muted); margin: 0; }
-.note { margin: 0; padding: 12px 16px; border-radius: 10px; background: var(--mist); color: var(--heading); font-weight: 500; }
-.formula { justify-self: start; background: var(--mist); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; color: var(--heading); font-size: 0.95rem; }
-.formula.big { font-size: 1.1rem; font-weight: 600; padding: 12px 16px; }
+.plain { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
 .notice { margin: 0; background: var(--mist); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; color: var(--heading); }
 .notice.error { background: var(--card); border: 2px solid var(--bad); color: var(--ink); }
-.toolbar-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.toolbar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.segmented { display: flex; flex-wrap: wrap; gap: 10px; }
 .result-line { margin: 0; padding: 12px 16px; border-radius: 10px; background: var(--mist); color: var(--ink); }
-.result-stack { display: grid; gap: 8px; }
 
-/* Progress */
-.progress { display: grid; gap: 6px; }
-.progress-text { font-weight: 600; color: var(--heading); }
-.progress-bar { height: 8px; background: var(--mist); border-radius: 999px; overflow: hidden; }
-.progress-bar div { height: 100%; width: 0; background: var(--accent-strong); border-radius: 999px; }
-.nav-row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-
-/* Step 1: slider and readouts */
-.slider-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
-.slider-row label { font-weight: 600; color: var(--heading); white-space: nowrap; }
-.slider-row output { font-weight: 700; color: var(--heading); min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
-.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-.readout { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--page); color: var(--muted); font-size: 0.9rem; }
-.readout b { display: block; font-size: 1.25rem; color: var(--heading); font-variant-numeric: tabular-nums; }
-
-/* Charts */
-.chart-box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; overflow-x: auto; }
-.chart-box svg { width: 100%; min-width: 520px; height: auto; display: block; } /* on phones, swipe sideways to read the labels */
-.chart-box .grid { stroke: var(--line); stroke-width: 1; }
-.chart-box .axis { font-size: 12px; fill: var(--muted); }
-.chart-box .axis-title { font-size: 13px; fill: var(--ink); font-weight: 600; }
-.chart-box .marker { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 4; }
-.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.9rem; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend span::before { content: ""; width: 18px; height: 4px; border-radius: 2px; background: var(--c); }
-
-/* Step 2: weekly inputs */
-.week-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
-.week-grid label, .field-grid label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
-.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.field-grid.one { grid-template-columns: minmax(220px, 360px); }
-
-/* Working lines (steps 4 to 6) */
-ol.work { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
-ol.work b { color: var(--heading); }
-
-/* Step 7: your turn */
-.dish-list { font-variant-numeric: tabular-nums; }
+/* Formulas */
+code, .formula-cell { font-family: var(--mono); font-size: 0.9rem; }
+.formula-cell { display: inline-block; background: var(--mist); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; color: var(--heading); overflow-wrap: anywhere; }
+code { background: var(--mist); border-radius: 4px; padding: 1px 6px; color: var(--heading); }
 .verdict { font-weight: 700; }
 .verdict.ok { color: var(--good); }
 .verdict.no { color: var(--bad); }
-.think { background: var(--mist); border-radius: 10px; padding: 14px 18px; display: grid; gap: 8px; }
-.think h3 { margin: 0; color: var(--heading); font-size: 1rem; }
-.think ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
 
 /* Tables */
 .scroll { overflow-x: auto; min-width: 0; }
@@ -157,9 +106,13 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 thead th { background: var(--mist); color: var(--heading); font-weight: 600; font-size: 0.88rem; }
 td.num-cell, th.num-cell { text-align: right; }
+td input[type=number] { max-width: 9rem; }
+td.res { font-weight: 600; min-width: 7rem; }
+.eoq table.answers-off .ans { display: none; }
+.eoq table.answers-on .ans { display: table-cell; color: var(--heading); font-weight: 600; }
 
 /* Part 2: drop zone */
-.drop { position: relative; display: grid; place-items: center; min-height: 110px; padding: 16px; border: 2px dashed var(--accent); border-radius: 12px; background: var(--page); color: var(--heading); font-weight: 600; text-align: center; cursor: pointer; }
+.drop { position: relative; display: grid; place-items: center; min-height: 100px; padding: 16px; border: 2px dashed var(--accent); border-radius: 12px; background: var(--page); color: var(--heading); font-weight: 600; text-align: center; cursor: pointer; }
 .drop.over { background: var(--mist); }
 .drop:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -167,11 +120,9 @@ td.num-cell, th.num-cell { text-align: right; }
 @media (max-width: 560px) {
   .eoq .band h1 { font-size: 1.5rem; }
   section.step { padding: 16px; }
-  .slider-row { grid-template-columns: 1fr; }
-  .slider-row output { text-align: left; }
 }
 @media print {
-  .site-header, .tool-nav, .tabs, .nav-row, .drop, #part2 button { display: none !important; }
+  .site-header, .tool-nav, .tabs, .copy, .toolbar-row, .drop { display: none !important; }
 }
 </style>
 </head>
@@ -189,203 +140,101 @@ td.num-cell, th.num-cell { text-align: right; }
 
   <div class="band">
     <div class="wrap">
-      <h1>How Much to Order (EOQ)</h1>
-      <p>Learn how to work out the best amount to order each time. Then upload your Beer Game results and see how your business did.</p>
-      <div class="tabs" role="tablist" aria-label="Parts of the lesson">
-        <button type="button" role="tab" id="tab1" class="tab" aria-selected="true" aria-controls="part1">Part 1 · Work out the order size</button>
-        <button type="button" role="tab" id="tab2" class="tab" aria-selected="false" aria-controls="part2">Part 2 · Upload Beer Game results</button>
+      <h1>EOQ Excel Helper</h1>
+      <p>Copy each formula into the matching cell of your Activity sheet. Then type the number Excel shows here to check it.</p>
+      <div class="tabs" role="tablist" aria-label="Activities">
+        <button type="button" role="tab" id="tab1" class="tab" aria-selected="true" aria-controls="partA">Activity 2 · Order sizes</button>
+        <button type="button" role="tab" id="tab2" class="tab" aria-selected="false" aria-controls="partB">Activity 4 · Beer Game results</button>
       </div>
     </div>
   </div>
 
   <main class="wrap">
 
-    <!-- PART 1: step by step -->
-    <div id="part1">
-      <div class="progress">
-        <div class="progress-text" id="progressText">Step 1 of 8</div>
-        <div class="progress-bar" aria-hidden="true"><div id="progressFill"></div></div>
-      </div>
+    <!-- ACTIVITY 2 -->
+    <div id="partA">
 
-      <!-- Step 1 -->
-      <section class="step" data-step="1" aria-labelledby="s1h">
+      <section class="step" aria-labelledby="a1">
         <div class="step-head"><div class="num">1</div><div>
-          <h2 id="s1h">What is EOQ?</h2>
-          <p>EOQ stands for <b>Economic Order Quantity</b>. It is the number of cases to order each time, chosen so that two costs add up to the smallest total:</p>
+          <h2 id="a1">Check the inputs</h2>
+          <p>These numbers should already be in your Activity 2 sheet. If a cell is empty, type the number shown here.</p>
         </div></div>
-        <ul class="plain">
-          <li><b>Ordering cost:</b> every order costs money to place. Order often and this adds up.</li>
-          <li><b>Holding cost:</b> stock on the shelf costs money to keep. Order a lot and this adds up.</li>
-        </ul>
-        <h3>Try it: move the slider</h3>
-        <p class="sub-note">Find the order size where the dark blue line (total cost) is lowest. The numbers use the Laundry Detergent data from the next steps.</p>
-        <div class="slider-row">
-          <label for="qSlider">Order size (cases)</label>
-          <input type="range" id="qSlider" min="50" max="1000" step="1" value="200">
-          <output id="qOut" for="qSlider">200</output>
-        </div>
-        <div class="readouts" id="readouts" aria-live="polite"></div>
-        <div class="chart-box"><svg id="costChart" viewBox="0 0 640 300" role="img" aria-label="Chart of ordering cost, holding cost and total cost for different order sizes"></svg></div>
-        <div class="legend">
-          <span style="--c:var(--r2)">Ordering cost</span>
-          <span style="--c:var(--r3)">Holding cost</span>
-          <span style="--c:var(--r1)">Total cost</span>
-        </div>
-        <p class="note" id="eoqNote" aria-live="polite"></p>
+        <div class="scroll"><table>
+          <thead><tr><th>Cell</th><th>What it is</th><th class="num-cell">Laundry Detergent</th><th class="num-cell">Dishwashing Liquid</th></tr></thead>
+          <tbody>
+            <tr><td><code>B1</code></td><td>Service level</td><td class="num-cell" colspan="2">0.98</td></tr>
+            <tr><td><code>C4</code> / <code>C7</code></td><td>Ordering cost, R ($ per order)</td><td class="num-cell">100</td><td class="num-cell">100</td></tr>
+            <tr><td><code>C5</code> / <code>C8</code></td><td>Holding cost, H ($ per case per week)</td><td class="num-cell">0.2</td><td class="num-cell">0.1</td></tr>
+            <tr><td><code>C6</code> / <code>C9</code></td><td>Lead time (weeks)</td><td class="num-cell">1</td><td class="num-cell">1</td></tr>
+            <tr><td><code>C10</code></td><td>Review period (weeks)</td><td class="num-cell" colspan="2">1</td></tr>
+          </tbody>
+        </table></div>
       </section>
 
-      <!-- Step 2 -->
-      <section class="step" data-step="2" aria-labelledby="s2h" hidden>
+      <section class="step" aria-labelledby="a2">
         <div class="step-head"><div class="num">2</div><div>
-          <h2 id="s2h">Weekly demand (D)</h2>
-          <p>Type how many cases shoppers bought in each of the last 12 weeks. The Laundry Detergent numbers are already filled in. Change any of them to try your own.</p>
+          <h2 id="a2">Type the formulas</h2>
+          <p>Pick a product. Press <b>Copy</b> on a formula, paste it into the cell in the first column, then type the number Excel shows in the box. Press <b>Check my answers</b> when you are done.</p>
         </div></div>
-        <div class="week-grid" id="weekInputs"></div>
-        <div class="toolbar-row"><button type="button" id="resetDemand">Put back the Laundry Detergent numbers</button></div>
-        <p class="result-line" id="demandResult" aria-live="polite"></p>
-        <div class="formula">Average weekly demand: D = total of the 12 weeks ÷ 12</div>
-      </section>
-
-      <!-- Step 3 -->
-      <section class="step" data-step="3" aria-labelledby="s3h" hidden>
-        <div class="step-head"><div class="num">3</div><div>
-          <h2 id="s3h">Costs and lead time</h2>
-          <p>These are the other three numbers the formula needs. Everything must be measured per week. If a cost is given per month, change it to per week first.</p>
-        </div></div>
-        <div class="field-grid">
-          <label>Cost to place one order ($)
-            <input type="number" id="inR" min="0" step="any" value="100"></label>
-          <label>Cost to hold one case for one week ($)
-            <input type="number" id="inH" min="0" step="any" value="0.2"></label>
-          <label>Lead time: weeks from placing an order to delivery
-            <input type="number" id="inL" min="0" step="any" value="1"></label>
+        <div class="segmented" role="group" aria-label="Choose a product">
+          <button type="button" class="seg" data-prod="laundry" aria-pressed="true">Laundry Detergent (row 17)</button>
+          <button type="button" class="seg" data-prod="dish" aria-pressed="false">Dishwashing Liquid (row 18)</button>
         </div>
-        <p class="small">Laundry Detergent: order $100, hold $0.20 per case per week, lead time 1 week.</p>
-      </section>
-
-      <!-- Step 4 -->
-      <section class="step" data-step="4" aria-labelledby="s4h" hidden>
-        <div class="step-head"><div class="num">4</div><div>
-          <h2 id="s4h">Calculate the EOQ</h2>
-          <p>Use the numbers from steps 2 and 3. Always round up, because you cannot order part of a case.</p>
-        </div></div>
-        <div class="formula big">EOQ = √( 2 × D × R ÷ H )</div>
-        <p class="small">D = average weekly demand · R = cost per order · H = holding cost per case per week</p>
-        <div id="step4" aria-live="polite"></div>
-      </section>
-
-      <!-- Step 5 -->
-      <section class="step" data-step="5" aria-labelledby="s5h" hidden>
-        <div class="step-head"><div class="num">5</div><div>
-          <h2 id="s5h">Average stock and reorder point</h2>
-          <p>Stock starts at the full order size and runs down to zero before each delivery, so on average you hold half of it. The reorder point tells you when to order: it is the demand you expect while waiting for the delivery.</p>
-        </div></div>
-        <div id="step5" aria-live="polite"></div>
-      </section>
-
-      <!-- Step 6 -->
-      <section class="step" data-step="6" aria-labelledby="s6h" hidden>
-        <div class="step-head"><div class="num">6</div><div>
-          <h2 id="s6h">Safety stock</h2>
-          <p>Demand is never exactly the same every week, so keep a little extra stock as a buffer. The service level is how often you want to avoid running out while you wait for a delivery.</p>
-        </div></div>
-        <div class="field-grid one">
-          <label>Service level (%)
-            <input type="number" id="inService" min="51" max="99.9" step="0.1" value="98"></label>
-        </div>
-        <div class="formula big">Safety stock = z × spread × √(lead time)</div>
-        <p class="small">z is a safety number that comes from the service level. 98% gives z = 2.054. Spread means how much weekly demand moves away from its average (step 2).</p>
-        <div id="step6" aria-live="polite"></div>
-      </section>
-
-      <!-- Step 7 -->
-      <section class="step" data-step="7" aria-labelledby="s7h" hidden>
-        <div class="step-head"><div class="num">7</div><div>
-          <h2 id="s7h">Your turn: Dishwashing Liquid</h2>
-          <p>Now do the same steps on your own, with new numbers. Type your answers, then press the check button.</p>
-        </div></div>
-        <ul class="plain">
-          <li><b>Weekly sales, last 12 weeks:</b> <span class="dish-list" id="dishData"></span></li>
-          <li><b>Costs and lead time:</b> order $100 · hold $0.10 per case per week · lead time 1 week · service level 98%</li>
-        </ul>
-        <div class="field-grid">
-          <label>1. Average weekly demand (D), cases
-            <input type="number" id="ansD" min="0" step="any"></label>
-          <label>2. EOQ (order size), cases
-            <input type="number" id="ansEOQ" min="0" step="1"></label>
-          <label>3. Reorder point with safety stock, cases
-            <input type="number" id="ansROP" min="0" step="1"></label>
-        </div>
+        <div class="scroll"><table id="formulaTable" class="answers-off">
+          <thead><tr>
+            <th>Cell</th><th>What it is</th><th>Formula to paste</th><th>Excel shows</th><th>Check</th><th class="ans">Answer</th>
+          </tr></thead>
+          <tbody id="formulaBody"></tbody>
+        </table></div>
         <div class="toolbar-row">
-          <button type="button" class="solid" id="checkBtn">Check my answers</button>
-          <button type="button" id="workBtn">Show me the working</button>
+          <button type="button" class="solid" id="checkA">Check my answers</button>
+          <button type="button" id="showA">Show the answers</button>
         </div>
-        <div id="checkResult" class="result-stack" aria-live="polite"></div>
-        <div id="dishWork" class="result-stack" hidden></div>
+        <p class="result-line" id="summaryA" aria-live="polite" hidden></p>
       </section>
-
-      <!-- Step 8 -->
-      <section class="step" data-step="8" aria-labelledby="s8h" hidden>
-        <div class="step-head"><div class="num">8</div><div>
-          <h2 id="s8h">Summary table</h2>
-          <p>This table puts both products side by side, like the answer sheet. The Laundry Detergent column uses your numbers from the steps above.</p>
-        </div></div>
-        <div class="scroll"><table id="summary"></table></div>
-        <p class="small">Periodic review: instead of waiting for the reorder point, check stock once a week and order up to level S. The last two rows are for that method.</p>
-      </section>
-
-      <div class="nav-row">
-        <button type="button" id="prevBtn">← Back</button>
-        <button type="button" id="nextBtn" class="solid">Next →</button>
-      </div>
     </div>
 
-    <!-- PART 2: upload Beer Game results -->
-    <div id="part2" hidden>
-      <section class="step" aria-labelledby="p2a">
+    <!-- ACTIVITY 4 -->
+    <div id="partB" hidden>
+
+      <section class="step" aria-labelledby="b1">
         <div class="step-head"><div class="num">1</div><div>
-          <h2 id="p2a">Get your results file</h2>
-          <p>Open <a href="beer-game-2.html">Beer Game 2</a>, go to your team's results page and press <b>Download my team's results (CSV)</b>. Save the file somewhere you can find it.</p>
+          <h2 id="b1">Put the results into your sheet</h2>
+          <p>Download your team's results from Beer Game 2, open the file in Excel, copy everything and paste it into your Activity 4 sheet at cell <b>A1</b>.</p>
         </div></div>
+        <ul class="plain">
+          <li>The column headings match the Activity 4 sheet, so nothing needs moving.</li>
+          <li>Week 1 goes in row 2 and week 20 in row 21. Rows 23 to 31 are for the formulas below.</li>
+        </ul>
       </section>
 
-      <section class="step" aria-labelledby="p2b">
+      <section class="step" aria-labelledby="b2">
         <div class="step-head"><div class="num">2</div><div>
-          <h2 id="p2b">Upload the file</h2>
-          <p>Drop the file in the box below, or press the box to choose it. Only a .csv file works. No file yet? Try the example from the lesson.</p>
+          <h2 id="b2">Type these formulas</h2>
+          <p>Each cell in the first column of the table is where the formula goes. Press <b>Copy</b>, then paste it into that cell.</p>
+        </div></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Measure</th><th>Retailer</th><th>Wholesaler</th><th>Distributor</th><th>Factory</th></tr></thead>
+          <tbody id="formulaB"></tbody>
+        </table></div>
+      </section>
+
+      <section class="step" aria-labelledby="b3">
+        <div class="step-head"><div class="num">3</div><div>
+          <h2 id="b3">Compare with the tool (optional)</h2>
+          <p>Upload the same file here, or try the example, to see the answers this tool works out. Your sheet should match.</p>
         </div></div>
         <label class="drop" id="dropZone">
           <input type="file" id="fileInput" accept=".csv,text/csv">
           <span>Drop your results file here, or press to choose it</span>
         </label>
-        <div class="toolbar-row"><button type="button" id="exampleBtn">Try the example from the lesson</button></div>
+        <div class="toolbar-row"><button type="button" id="exampleBtn">Try the example</button></div>
         <p class="notice" id="uploadMsg" hidden></p>
         <div id="teamPick" hidden>
           <label class="small" style="display:grid; gap:4px; max-width:320px">Which team?
             <select id="teamSelect"></select></label>
         </div>
-      </section>
-
-      <section class="step" id="resultsSection" aria-labelledby="p2c" hidden>
-        <div class="step-head"><div class="num">3</div><div>
-          <h2 id="p2c">How did your business do?</h2>
-          <p id="resultsFor"></p>
-        </div></div>
-        <div class="scroll"><table id="resultsTable"></table></div>
-        <p class="small">Total sales adds up each business's "ordered" column for all weeks, as in the answer sheet. Cases owed means orders the business could not deliver yet. Inventory turnover = total sales ÷ average stock.</p>
-
-        <h3>Orders week by week</h3>
-        <div class="legend" id="orderLegend"></div>
-        <div class="chart-box"><svg id="orderChart" viewBox="0 0 640 300" role="img" aria-label="Chart of orders each business placed each week, compared with what shoppers wanted"></svg></div>
-
-        <div class="think">
-          <h3>Think about it</h3>
-          <ol>
-            <li>Look at the chart. How do the orders change as you move up the chain, from shoppers to factory?</li>
-            <li>Which business had the most weeks with cases owed? What does that tell you about its stock?</li>
-            <li>Did your business order in steady amounts, or in big jumps? How does that compare with the EOQ you worked out in Part 1?</li>
-          </ol>
-        </div>
+        <div class="scroll"><table id="resultsTable" hidden></table></div>
       </section>
     </div>
   </main>
@@ -418,17 +267,23 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
     "use strict";
 
     /* ---------- Numbers from the lesson answer sheet ---------- */
-    var REVIEW = 1;                                   // periodic review length, weeks
-    var DISH = { demand: [360, 253, 499, 245, 305, 283, 296, 274, 353, 263, 444, 467], R: 100, H: 0.1, L: 1, service: 98 };
-    var LAUNDRY_DEMAND = [203, 209, 202, 202, 193, 204, 196, 182, 210, 208, 219, 187];
+    var REVIEW = 1;
+    var LAUNDRY = [203, 209, 202, 202, 193, 204, 196, 182, 210, 208, 219, 187];
+    var DISH = [360, 253, 499, 245, 305, 283, 296, 274, 353, 263, 444, 467];
     var ROLES = ["Retailer", "Wholesaler", "Distributor", "Factory"];
-    var TOTAL_STEPS = 8;
 
-    var state = { demand: LAUNDRY_DEMAND.slice(), R: 100, H: 0.2, L: 1, service: 98, q: 200, step: 1 };
-    var results = null; // teams read from the uploaded Beer Game file
-    var MSG_BAD = "Check the numbers in steps 2 and 3. Every week needs a number, and the costs must be above 0.";
+    var PRODUCTS = {
+      laundry: { label: "Laundry Detergent", row: 17, R: "C4", H: "C5", L: "C6",
+        inp: { demand: LAUNDRY, R: 100, H: 0.2, L: 1, service: 98 } },
+      dish:    { label: "Dishwashing Liquid", row: 18, R: "C7", H: "C8", L: "C9",
+        inp: { demand: DISH, R: 100, H: 0.1, L: 1, service: 98 } }
+    };
 
-    /* ---------- Small helpers ---------- */
+    var current = "laundry";
+    var typed = { laundry: {}, dish: {} };  // what the student typed, kept when switching products
+    var results = null;                      // teams read from an uploaded Beer Game file
+
+    /* ---------- Helpers ---------- */
     function $(id) { return document.getElementById(id); }
     function sum(a) { var t = 0; for (var i = 0; i < a.length; i++) t += a[i]; return t; }
     function mean(a) { return sum(a) / a.length; }
@@ -442,10 +297,6 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       if (typeof x !== "number" || !isFinite(x)) return "–";
       return x.toLocaleString("en-US", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
     }
-    function fmtMax(x) {
-      if (typeof x !== "number" || !isFinite(x)) return "–";
-      return x.toLocaleString("en-US", { maximumFractionDigits: 2 });
-    }
     function money(x) { return isFinite(x) ? "$" + fmt(x, 2) : "–"; }
     function esc(s) {
       return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
@@ -453,7 +304,6 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       });
     }
 
-    /* Normal distribution: turns a service level into z (no libraries needed). */
     function erf(x) {
       var s = x < 0 ? -1 : 1; x = Math.abs(x);
       var t = 1 / (1 + 0.3275911 * x);
@@ -470,274 +320,113 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       return (lo + hi) / 2;
     }
 
-    /* All the EOQ numbers for one product. Returns null if an input is not usable. */
+    /* The sheet's own numbers, worked out independently so the checks are fair. */
     function calc(inp) {
       var d = inp.demand;
-      if (!d || d.length < 2) return null;
-      for (var i = 0; i < d.length; i++) if (!isFinite(d[i]) || d[i] < 0) return null;
-      if (!(inp.R > 0) || !(inp.H > 0) || !(inp.L >= 0)) return null;
-      if (!(inp.service > 50 && inp.service < 100)) return null;
       var D = mean(d), sd = sdSample(d), z = normInv(inp.service / 100);
-      var raw = Math.sqrt(2 * D * inp.R / inp.H);
-      var EOQ = up(raw);
+      var EOQ = up(Math.sqrt(2 * D * inp.R / inp.H));
       var avg = up(EOQ / 2);
       var ROP = D * inp.L;
       var SS = up(z * sd * Math.sqrt(inp.L));
       var ROPss = up(ROP + SS);
       var SSp = up(z * sd * Math.sqrt(inp.L + REVIEW));
       return {
-        D: D, sd: sd, z: z, sum: sum(d), raw: raw, EOQ: EOQ, avg: avg, ROP: ROP, SS: SS,
-        ROPss: ROPss, avgSS: avg + SS, upTo: ROPss + EOQ, SSp: SSp, S: D * (inp.L + REVIEW) + SSp
+        z: z, D: D, sd: sd, EOQ: EOQ, avg: avg, ROP: ROP, SS: SS, ROPss: ROPss,
+        avgSS: avg + SS, upTo: ROPss + EOQ, SSp: SSp, S: D * (inp.L + REVIEW) + SSp
       };
     }
-    function currentInputs() { return { demand: state.demand, R: state.R, H: state.H, L: state.L, service: state.service }; }
-    function dishInputs() { return { demand: DISH.demand, R: DISH.R, H: DISH.H, L: DISH.L, service: DISH.service }; }
 
-    /* ---------- Part 1 · Step 1: cost slider and chart ---------- */
-    function costsAt(q, inp, D) {
-      var o = inp.R * D / q, h = inp.H * q / 2;
-      return { o: o, h: h, t: o + h };
-    }
-
-    function renderStep1() {
-      $("qOut").textContent = state.q;
-      $("qSlider").value = state.q;
-      var inp = currentInputs();
-      var r = calc(inp);
-      var box = $("readouts"), note = $("eoqNote");
-      if (!r) {
-        box.innerHTML = '<p class="notice">' + MSG_BAD + '</p>';
-        note.textContent = "";
-        drawCostChart(null, inp);
-        return;
-      }
-      var c = costsAt(state.q, inp, r.D);
-      box.innerHTML =
-        '<div class="readout">Orders per week, on average<b>' + fmtMax(r.D / state.q) + '</b></div>' +
-        '<div class="readout">Ordering cost per week<b>' + money(c.o) + '</b></div>' +
-        '<div class="readout">Holding cost per week<b>' + money(c.h) + '</b></div>' +
-        '<div class="readout">Total cost per week<b>' + money(c.t) + '</b></div>';
-      if (Math.abs(state.q - r.EOQ) <= 5) {
-        note.textContent = "You are at the lowest total cost. This is the EOQ, about " + r.EOQ + " cases.";
-      } else {
-        note.textContent = "The lowest total cost is at about " + r.EOQ + " cases. Keep moving the slider until you find it.";
-      }
-      drawCostChart(r, inp);
-    }
-
-    /* Generic line chart: used by Part 1 (cost curves) and Part 2 (orders). */
-    function drawChart(svg, cfg) {
-      var W = 640, H = 300, L = 58, R = 16, T = 14, B = 46;
-      var pw = W - L - R, ph = H - T - B;
-      function X(x) { return L + (x - cfg.x0) / (cfg.x1 - cfg.x0) * pw; }
-      function Y(y) { var v = Math.min(Math.max(y, 0), cfg.y1); return T + ph - v / cfg.y1 * ph; }
-      var s = "";
-      cfg.yTicks.forEach(function (t) {
-        s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '"/>';
-        s += '<text class="axis" x="' + (L - 8) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + t + '</text>';
-      });
-      cfg.xTicks.forEach(function (t) {
-        s += '<text class="axis" x="' + X(t) + '" y="' + (T + ph + 18) + '" text-anchor="middle">' + t + '</text>';
-      });
-      s += '<text class="axis-title" x="' + (L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + cfg.xLabel + '</text>';
-      s += '<text class="axis-title" transform="translate(16 ' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle">' + cfg.yLabel + '</text>';
-      if (cfg.vline != null) {
-        s += '<line class="marker" x1="' + X(cfg.vline) + '" x2="' + X(cfg.vline) + '" y1="' + T + '" y2="' + (T + ph) + '"/>';
-      }
-      cfg.series.forEach(function (se) {
-        var pts = se.points.filter(function (p) { return isFinite(p[1]); });
-        var d = pts.map(function (p, i) { return (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); }).join(" ");
-        s += '<path d="' + d + '" fill="none" stroke-width="' + (se.width || 3) + '" stroke-linejoin="round" stroke-linecap="round" style="stroke:var(--' + se.color + ')"' + (se.dash ? ' stroke-dasharray="7 5"' : "") + '/>';
-      });
-      (cfg.dots || []).forEach(function (p) {
-        s += '<circle r="6" cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" style="fill:var(--' + p[2] + ');stroke:var(--card)" stroke-width="2"/>';
-      });
-      svg.innerHTML = s;
-    }
-
-    function drawCostChart(r, inp) {
-      var svg = $("costChart");
-      if (!r) { svg.innerHTML = ""; return; }
-      var o = [], h = [], t = [], minT = Infinity;
-      for (var q = 50; q <= 1000; q += 10) {
-        var c = costsAt(q, inp, r.D);
-        o.push([q, c.o]); h.push([q, c.h]); t.push([q, c.t]);
-        if (c.t < minT) minT = c.t;
-      }
-      var y1 = Math.max(100, Math.ceil(minT * 2.5 / 50) * 50);
-      var yTicks = [0, 1, 2, 3, 4, 5].map(function (i) { return y1 * i / 5; });
-      var here = costsAt(state.q, inp, r.D);
-      drawChart(svg, {
-        x0: 50, x1: 1000, y1: y1, yTicks: yTicks, xTicks: [50, 250, 500, 750, 1000],
-        xLabel: "Order size (cases)", yLabel: "Cost per week ($)", vline: state.q,
-        series: [
-          { points: o, color: "r2" },
-          { points: h, color: "r3" },
-          { points: t, color: "r1", width: 4 }
-        ],
-        dots: [[state.q, here.t, "r1"]]
-      });
-    }
-
-    /* ---------- Part 1 · Step 2: weekly demand ---------- */
-    function buildWeekInputs() {
-      var box = $("weekInputs"), html = "";
-      for (var i = 0; i < 12; i++) {
-        html += '<label>Week ' + (i + 1) +
-          '<input type="number" min="0" step="1" inputmode="numeric" data-week="' + i + '" value="' + state.demand[i] +
-          '" aria-label="Cases sold in week ' + (i + 1) + '"></label>';
-      }
-      box.innerHTML = html;
-      box.addEventListener("input", function (e) {
-        if (!e.target.hasAttribute("data-week")) return;
-        var i = Number(e.target.getAttribute("data-week"));
-        var v = e.target.value.trim();
-        state.demand[i] = v === "" ? NaN : Number(v);
-        renderAll();
-      });
-    }
-
-    function renderStep2() {
-      var d = state.demand, ok = d.every(function (v) { return isFinite(v) && v >= 0; });
-      var out = $("demandResult");
-      if (!ok) { out.textContent = "Type a number (0 or more) in every week."; return; }
-      var D = mean(d);
-      out.innerHTML = "Add up the 12 weeks: <b>" + fmt(sum(d), 0) + " cases</b>. Average weekly demand, D = " +
-        fmt(sum(d), 0) + " ÷ 12 = <b>" + fmtMax(D) + " cases</b>. Spread of demand (standard deviation) = <b>" +
-        fmtMax(sdSample(d)) + " cases</b>.";
-    }
-
-    /* ---------- Part 1 · Steps 4 to 6: the working ---------- */
-    function html4(r, inp) {
-      var a = 2 * r.D * inp.R;
-      return '<ol class="work">' +
-        '<li>2 × D × R = 2 × ' + fmtMax(r.D) + ' × ' + fmtMax(inp.R) + ' = <b>' + fmtMax(a) + '</b></li>' +
-        '<li>÷ H: ' + fmtMax(a) + ' ÷ ' + fmtMax(inp.H) + ' = <b>' + fmtMax(a / inp.H) + '</b></li>' +
-        '<li>Square root: √' + fmtMax(a / inp.H) + ' = <b>' + fmtMax(r.raw) + '</b></li>' +
-        '<li>Round <b>up</b> to a whole case: <b>' + r.EOQ + ' cases</b> is the EOQ.</li>' +
-        '</ol>';
-    }
-    function html5(r, inp) {
-      return '<ol class="work">' +
-        '<li>Average stock = EOQ ÷ 2 = ' + fmtMax(r.EOQ / 2) + ', rounded up: <b>' + r.avg + ' cases</b></li>' +
-        '<li>Reorder point = D × lead time = ' + fmtMax(r.D) + ' × ' + fmtMax(inp.L) + ' = <b>' + fmtMax(r.ROP) + ' cases</b>. When stock falls to about this level, place the next order.</li>' +
-        '</ol>';
-    }
-    function html6(r, inp) {
-      var raw = r.z * r.sd * Math.sqrt(inp.L);
-      return '<ol class="work">' +
-        '<li>z for a ' + fmtMax(inp.service) + '% service level = <b>' + fmt(r.z, 3) + '</b></li>' +
-        '<li>Safety stock = ' + fmt(r.z, 3) + ' × ' + fmtMax(r.sd) + ' × √' + fmtMax(inp.L) + ' = ' + fmtMax(raw) +
-          ', rounded up: <b>' + r.SS + ' cases</b></li>' +
-        '<li>Reorder point with safety stock = ' + fmtMax(r.ROP) + ' + ' + r.SS + ' = ' + fmtMax(r.ROP + r.SS) +
-          ', rounded up: <b>' + r.ROPss + ' cases</b></li>' +
-        '<li>Average stock with safety stock = ' + r.avg + ' + ' + r.SS + ' = <b>' + r.avgSS + ' cases</b></li>' +
-        '</ol>';
-    }
-
-    function renderSteps4to6() {
-      var inp = currentInputs(), r = calc(inp);
-      if (!r) {
-        var bad = '<p class="notice">' + MSG_BAD + '</p>';
-        $("step4").innerHTML = bad; $("step5").innerHTML = bad; $("step6").innerHTML = bad;
-        return;
-      }
-      $("step4").innerHTML = html4(r, inp);
-      $("step5").innerHTML = html5(r, inp);
-      $("step6").innerHTML = html6(r, inp);
-    }
-
-    /* ---------- Part 1 · Step 7: your turn ---------- */
-    function renderDishData() {
-      $("dishData").textContent = DISH.demand.join(", ");
-    }
-
-    function verdict(ok, hint) {
-      return ok ? '<span class="verdict ok">✓ Correct</span>'
-                : '<span class="verdict no">Not yet.</span> ' + hint;
-    }
-
-    function checkDish() {
-      var res = calc(dishInputs());
-      var box = $("checkResult");
-      if (!res) { box.innerHTML = '<p class="notice">' + MSG_BAD + '</p>'; return; }
-      var vD = Number($("ansD").value), vE = Number($("ansEOQ").value), vR = Number($("ansROP").value);
-      if ($("ansD").value.trim() === "" || $("ansEOQ").value.trim() === "" || $("ansROP").value.trim() === "") {
-        box.innerHTML = '<p class="notice">Type an answer in all three boxes, then press the check button.</p>';
-        return;
-      }
-      var okD = Math.abs(vD - res.D) < 0.01;
-      var okE = vE === res.EOQ;
-      var okR = vR === res.ROPss;
-      box.innerHTML =
-        '<p class="result-line">1. Average weekly demand: ' + verdict(okD, "Add the 12 weekly numbers, then divide by 12.") + '</p>' +
-        '<p class="result-line">2. EOQ: ' + verdict(okE, "Use EOQ = √(2 × D × R ÷ H) with your D, and round up.") + '</p>' +
-        '<p class="result-line">3. Reorder point with safety stock: ' + verdict(okR, "Add the reorder point (D × lead time) to the safety stock, then round up.") + '</p>' +
-        (okD && okE && okR ? '<p class="note">All three are correct. Well done!</p>' : '<p class="small">Press "Show me the working" to see every step.</p>');
-    }
-
-    function showDishWork() {
-      var res = calc(dishInputs());
-      var box = $("dishWork");
-      if (!res) { box.innerHTML = '<p class="notice">' + MSG_BAD + '</p>'; box.hidden = false; return; }
-      var inp = dishInputs();
-      box.innerHTML =
-        '<div class="result-line"><b>EOQ working</b>' + html4(res, inp) + '</div>' +
-        '<div class="result-line"><b>Average stock and reorder point</b>' + html5(res, inp) + '</div>' +
-        '<div class="result-line"><b>Safety stock</b>' + html6(res, inp) + '</div>';
-      box.hidden = false;
-    }
-
-    /* ---------- Part 1 · Step 8: summary table ---------- */
-    function renderSummary() {
-      var a = calc(currentInputs()), b = calc(dishInputs());
-      var rows = [
-        ["Average weekly demand (D), cases", "D", 2],
-        ["Spread of weekly demand (standard deviation)", "sd", 2],
-        ["EOQ: order size, cases", "EOQ", 0],
-        ["Average stock without safety stock", "avg", 0],
-        ["Reorder point without safety stock", "ROP", 2],
-        ["Safety stock", "SS", 0],
-        ["Reorder point with safety stock", "ROPss", 0],
-        ["Average stock with safety stock", "avgSS", 0],
-        ["Order-up-to level (reorder point + order size)", "upTo", 0],
-        ["Periodic review (1 week): safety stock", "SSp", 0],
-        ["Periodic review: order-up-to level S", "S", 2]
+    /* Every cell of the Activity 2 sheet for one product: where it goes, the formula, and the right answer. */
+    function cellsFor(key) {
+      var p = PRODUCTS[key], r = p.row, c = calc(p.inp);
+      var L = p.L, Hc = p.H, Rc = p.R;
+      return [
+        { cell: "B2",          what: "Safety factor (z)",                         f: "=NORMSINV(B1)",                         v: c.z,     dec: 3 },
+        { cell: "O" + r,       what: "Mean weekly demand",                        f: "=AVERAGE(B" + r + ":M" + r + ")",       v: c.D,     dec: 2 },
+        { cell: "P" + r,       what: "EOQ (order size)",                          f: "=ROUNDUP(SQRT((2*O" + r + "*" + Rc + ")/" + Hc + "),0)", v: c.EOQ, dec: 0 },
+        { cell: "Q" + r,       what: "Average stock",                             f: "=ROUNDUP(P" + r + "/2,0)",              v: c.avg,   dec: 0 },
+        { cell: "R" + r,       what: "Reorder point (no safety stock)",           f: "=O" + r + "*" + L,                      v: c.ROP,   dec: 2 },
+        { cell: "S" + r,       what: "Weekly spread (standard deviation)",        f: "=STDEV(B" + r + ":M" + r + ")",         v: c.sd,    dec: 2 },
+        { cell: "T" + r,       what: "Safety stock",                              f: "=ROUNDUP(B2*S" + r + "*SQRT(" + L + "),0)", v: c.SS, dec: 0 },
+        { cell: "U" + r,       what: "Reorder point with safety stock",           f: "=ROUNDUP(R" + r + "+T" + r + ",0)",     v: c.ROPss, dec: 0 },
+        { cell: "V" + r,       what: "Average stock with safety stock",           f: "=Q" + r + "+T" + r,                     v: c.avgSS, dec: 0 },
+        { cell: "W" + r,       what: "Order-up-to level (reorder point + order size)", f: "=U" + r + "+P" + r,            v: c.upTo,  dec: 0 },
+        { cell: "X" + r,       what: "Periodic review: safety stock",             f: "=ROUNDUP(B2*S" + r + "*SQRT(" + L + "+C10),0)", v: c.SSp, dec: 0 },
+        { cell: "Y" + r,       what: "Periodic review: order-up-to level S",      f: "=O" + r + "*(" + L + "+C10)+X" + r,    v: c.S,     dec: 2 }
       ];
-      var html = '<thead><tr><th>Measure</th><th class="num-cell">Laundry Detergent (your numbers)</th>' +
-        '<th class="num-cell">Dishwashing Liquid (98% service)</th></tr></thead><tbody>';
-      rows.forEach(function (row) {
-        var va = a ? fmt(a[row[1]], row[2]) : "–";
-        var vb = b ? fmt(b[row[1]], row[2]) : "–";
-        html += '<tr><td>' + row[0] + '</td><td class="num-cell">' + va + '</td><td class="num-cell">' + vb + '</td></tr>';
+    }
+
+    function isCorrect(value, cell) {
+      if (value === "" || value == null || !isFinite(Number(value))) return null;
+      var v = Number(value);
+      if (cell.dec === 0) return v === cell.v;
+      return Math.abs(v - cell.v) < Math.pow(10, -cell.dec) * 1.01;
+    }
+
+    /* ---------- Activity 2: formula table ---------- */
+    function renderFormulaTable() {
+      var cells = cellsFor(current), kept = typed[current];
+      var html = "";
+      cells.forEach(function (c) {
+        var val = kept[c.cell] != null ? kept[c.cell] : "";
+        html += '<tr>' +
+          '<td><code>' + esc(c.cell) + '</code></td>' +
+          '<td>' + esc(c.what) + '</td>' +
+          '<td><span class="formula-cell">' + esc(c.f) + '</span> ' +
+            '<button type="button" class="copy" data-copy="' + esc(c.f) + '">Copy</button></td>' +
+          '<td><input type="number" step="any" inputmode="decimal" data-cell="' + esc(c.cell) + '" value="' + esc(val) + '" aria-label="Number Excel shows for ' + esc(c.cell) + '"></td>' +
+          '<td class="res" id="res-' + esc(c.cell) + '"></td>' +
+          '<td class="ans">' + fmt(c.v, c.dec) + '</td>' +
+          '</tr>';
       });
-      $("summary").innerHTML = html + '</tbody>';
+      $("formulaBody").innerHTML = html;
+      $("summaryA").hidden = true;
     }
 
-    /* ---------- Steps and tabs ---------- */
-    function goStep(n) {
-      state.step = Math.max(1, Math.min(TOTAL_STEPS, n));
-      var secs = document.querySelectorAll("#part1 [data-step]");
-      for (var i = 0; i < secs.length; i++) {
-        secs[i].hidden = Number(secs[i].getAttribute("data-step")) !== state.step;
-      }
-      $("progressText").textContent = "Step " + state.step + " of " + TOTAL_STEPS;
-      $("progressFill").style.width = (state.step / TOTAL_STEPS * 100) + "%";
-      $("prevBtn").disabled = state.step === 1;
-      $("nextBtn").textContent = state.step === TOTAL_STEPS ? "Part 2: upload results →" : "Next →";
+    function checkActivity2() {
+      var cells = cellsFor(current), correct = 0, answered = 0;
+      cells.forEach(function (c) {
+        var el = document.querySelector('#formulaBody input[data-cell="' + c.cell + '"]');
+        var val = el ? el.value.trim() : "";
+        var ok = isCorrect(val, c);
+        var res = $("res-" + c.cell);
+        if (ok === null) { res.innerHTML = val === "" ? "" : '<span class="verdict no">Type a number</span>'; return; }
+        answered++;
+        if (ok) correct++;
+        res.innerHTML = ok ? '<span class="verdict ok">✓ Correct</span>' : '<span class="verdict no">✗ Not yet</span>';
+      });
+      var box = $("summaryA");
+      box.hidden = false;
+      if (answered === 0) box.textContent = "Type the numbers Excel shows, then press Check.";
+      else if (correct === cells.length) box.textContent = "All " + cells.length + " cells are correct. Well done!";
+      else box.textContent = correct + " of " + cells.length + " are correct so far. Look again at the cells marked ✗ Not yet.";
     }
 
-    function showPart(p) {
-      var one = p === 1;
-      $("part1").hidden = !one;
-      $("part2").hidden = one;
-      $("tab1").setAttribute("aria-selected", one ? "true" : "false");
-      $("tab2").setAttribute("aria-selected", one ? "false" : "true");
-      if (!one) renderTeamSection();
-      window.scrollTo(0, 0);
+    /* ---------- Activity 4: formula table ---------- */
+    function renderActivity4Formulas() {
+      var rows = [
+        { label: "Total sales", row: 23, cols: ["E", "L", "S", "Z"], f: function (c) { return "=SUM(" + c + "2:" + c + "21)"; } },
+        { label: "Weeks with all orders filled", row: 24, cols: ["I", "P", "W", "AD"], f: function (c) { return "=COUNTIF(" + c + "2:" + c + "21,0)"; } },
+        { label: "Average stock", row: 25, cols: ["H", "O", "V", "AC"], f: function (c) { return "=AVERAGE(" + c + "2:" + c + "21)"; } },
+        { label: "Service level", row: 30, cols: ["C", "D", "E", "F"], f: function (c, i) { return "=" + ["I", "P", "W", "AD"][i] + "24/20"; } },
+        { label: "Inventory turnover", row: 31, cols: ["C", "D", "E", "F"], f: function (c, i) { return "=" + ["E", "L", "S", "Z"][i] + "23/" + ["H", "O", "V", "AC"][i] + "25"; } }
+      ];
+      var html = "";
+      rows.forEach(function (rw) {
+        html += "<tr><td>" + rw.label + "</td>";
+        ROLES.forEach(function (name, i) {
+          // In the Activity 4 sheet, the formula for each measure is written in the row and column shown here.
+          var cellRef = rw.cols[i] + rw.row;
+          var f = rw.f(rw.cols[i], i);
+          html += '<td><code>' + cellRef + '</code> <span class="formula-cell">' + esc(f) + '</span> ' +
+            '<button type="button" class="copy" data-copy="' + esc(f) + '">Copy</button></td>';
+        });
+        html += "</tr>";
+      });
+      $("formulaB").innerHTML = html;
     }
 
-    /* ---------- Part 2: reading the Beer Game CSV ---------- */
+    /* ---------- Activity 4: reading the Beer Game CSV ---------- */
     function parseCsv(text) {
       if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
       var rows = [], row = [], field = "", q = false;
@@ -758,9 +447,7 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
         }
       }
       if (field !== "" || row.length) { row.push(field); rows.push(row); }
-      return rows.filter(function (r) {
-        return r.some(function (v) { return v.trim() !== ""; });
-      });
+      return rows.filter(function (r) { return r.some(function (v) { return v.trim() !== ""; }); });
     }
 
     /* Leading number in a cell, so "6 (computer)" reads as 6. */
@@ -808,84 +495,54 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       });
     }
 
+    /* The same measures the Activity 4 formulas give. */
     function teamMetrics(team) {
-      var weeks = team.weeks, n = weeks.length;
-      var m = { n: n, roles: {} };
+      var weeks = team.weeks, n = weeks.length, out = {};
       ROLES.forEach(function (rn) {
         var ord = weeks.map(function (w) { return w.roles[rn].ordered; });
         var stock = weeks.map(function (w) { return w.roles[rn].stock; });
         var owed = weeks.map(function (w) { return w.roles[rn].owed; });
-        var cost = weeks.map(function (w) { return w.roles[rn].cost; });
         var total = sum(ord);
         var filled = owed.filter(function (v) { return v === 0; }).length;
         var avg = mean(stock);
-        var costOk = cost.every(function (v) { return isFinite(v); });
-        var player = weeks[0].roles[rn].player || "Computer";
-        m.roles[rn] = {
-          player: player,
+        out[rn] = {
+          player: weeks[0].roles[rn].player || "Computer",
           totalSales: total,
           filled: filled,
           service: filled / n,
           avgStock: avg,
-          turnover: avg > 0 ? total / avg : NaN,
-          cost: costOk ? sum(cost) : NaN
+          turnover: avg > 0 ? total / avg : NaN
         };
       });
-      return m;
+      out.n = n;
+      return out;
     }
 
-    function niceStep(maxV) {
-      return maxV <= 40 ? 10 : maxV <= 100 ? 20 : maxV <= 250 ? 50 : 100;
-    }
-
-    function renderTeamSection() {
+    function renderTeamTable() {
       if (!results) return;
       var idx = Number($("teamSelect").value) || 0;
       var team = results[idx];
       if (!team) return;
       var m = teamMetrics(team);
-      $("resultsFor").textContent = "Team: " + team.name + " · " + m.n + " weeks";
-
       var rowsDef = [
         ["Player", function (x) { return esc(x.player); }],
         ["Total sales (cases)", function (x) { return fmt(x.totalSales, 0); }],
         ["Weeks with all orders filled (out of " + m.n + ")", function (x) { return fmt(x.filled, 0); }],
         ["Service level", function (x) { return isFinite(x.service) ? fmt(x.service * 100, 0) + "%" : "–"; }],
         ["Average stock (cases)", function (x) { return fmt(x.avgStock, 1); }],
-        ["Inventory turnover", function (x) { return fmt(x.turnover, 2); }],
-        ["Total cost", function (x) { return money(x.cost); }]
+        ["Inventory turnover", function (x) { return fmt(x.turnover, 2); }]
       ];
       var html = "<thead><tr><th>Measure</th>";
       ROLES.forEach(function (rn) { html += '<th class="num-cell">' + rn + "</th>"; });
       html += "</tr></thead><tbody>";
       rowsDef.forEach(function (def) {
         html += "<tr><td>" + def[0] + "</td>";
-        ROLES.forEach(function (rn) { html += '<td class="num-cell">' + def[1](m.roles[rn]) + "</td>"; });
+        ROLES.forEach(function (rn) { html += '<td class="num-cell">' + def[1](m[rn]) + "</td>"; });
         html += "</tr>";
       });
-      $("resultsTable").innerHTML = html + "</tbody>";
-
-      // Orders week by week
-      var weeks = team.weeks, maxV = 0;
-      var series = [{ points: weeks.map(function (w) { return [w.week, w.shoppers]; }), color: "shop", dash: true, width: 2.5 }];
-      ROLES.forEach(function (rn, k) {
-        series.push({ points: weeks.map(function (w) { return [w.week, w.roles[rn].ordered]; }), color: "r" + (k + 1), width: 3 });
-      });
-      series.forEach(function (s) { s.points.forEach(function (p) { if (isFinite(p[1]) && p[1] > maxV) maxV = p[1]; }); });
-      var step = niceStep(maxV);
-      var y1 = Math.max(step, Math.ceil(maxV / step) * step);
-      var yTicks = [];
-      for (var v = 0; v <= y1; v += step) yTicks.push(v);
-      var xTicks = weeks.filter(function (w) { return w.week === 1 || w.week % 5 === 0; }).map(function (w) { return w.week; });
-      var n = weeks.length;
-      drawChart($("orderChart"), {
-        x0: 1, x1: Math.max(n, 2), y1: y1, yTicks: yTicks, xTicks: xTicks,
-        xLabel: "Week", yLabel: "Cases ordered",
-        series: series
-      });
-      var lg = '<span style="--c:var(--shop)">Shoppers wanted (dashed)</span>';
-      ROLES.forEach(function (rn, k) { lg += '<span style="--c:var(--r' + (k + 1) + ')">' + rn + "</span>"; });
-      $("orderLegend").innerHTML = lg;
+      var t = $("resultsTable");
+      t.innerHTML = html + "</tbody>";
+      t.hidden = false;
     }
 
     function showMsg(text, isError) {
@@ -895,12 +552,12 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       el.hidden = false;
     }
 
-    function loadText(text) {
+    function loadText(text, okMessage) {
       var parsed = null;
       try { parsed = readResults(text); } catch (e) { parsed = null; }
       if (!parsed) {
         results = null;
-        $("resultsSection").hidden = true;
+        $("resultsTable").hidden = true;
         $("teamPick").hidden = true;
         showMsg("That file doesn't look like a Beer Game results file. Use the \"Download my team's results (CSV)\" button on the Beer Game 2 results page, then try again.", true);
         return;
@@ -911,62 +568,93 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       }).join("");
       $("teamSelect").value = "0";
       $("teamPick").hidden = results.length < 2;
-      $("resultsSection").hidden = false;
-      showMsg("File loaded. Your results are shown below.", false);
-      renderTeamSection();
-      $("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
+      showMsg(okMessage, false);
+      renderTeamTable();
     }
 
     function readFile(f) {
       var reader = new FileReader();
-      reader.onload = function () { loadText(String(reader.result)); };
+      reader.onload = function () { loadText(String(reader.result), "File loaded. Compare the table below with your sheet."); };
       reader.onerror = function () { showMsg("Could not open that file. Try again.", true); };
       reader.readAsText(f);
     }
 
-    /* ---------- Wiring ---------- */
-    function bindNumber(id, key) {
-      $(id).addEventListener("input", function () {
-        var v = this.value.trim();
-        state[key] = v === "" ? NaN : Number(v);
-        renderAll();
-      });
+    /* ---------- Copy buttons ---------- */
+    function fallbackCopy(text) {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
     }
 
-    function renderAll() {
-      renderStep1();
-      renderStep2();
-      renderSteps4to6();
-      renderSummary();
+    function copyText(text, btn) {
+      function done(ok) {
+        btn.textContent = ok ? "Copied" : "Copy by hand";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+      }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+      } else {
+        done(fallbackCopy(text));
+      }
+    }
+
+    /* ---------- Tabs and wiring ---------- */
+    function showPart(p) {
+      var one = p === 1;
+      $("partA").hidden = !one;
+      $("partB").hidden = one;
+      $("tab1").setAttribute("aria-selected", one ? "true" : "false");
+      $("tab2").setAttribute("aria-selected", one ? "false" : "true");
+      window.scrollTo(0, 0);
     }
 
     function init() {
-      buildWeekInputs();
-      renderDishData();
+      renderFormulaTable();
+      renderActivity4Formulas();
 
-      $("qSlider").addEventListener("input", function () { state.q = Number(this.value); renderStep1(); });
-      bindNumber("inR", "R");
-      bindNumber("inH", "H");
-      bindNumber("inL", "L");
-      bindNumber("inService", "service");
+      var seg = document.querySelectorAll(".seg");
+      for (var i = 0; i < seg.length; i++) {
+        seg[i].addEventListener("click", function () {
+          current = this.getAttribute("data-prod");
+          for (var j = 0; j < seg.length; j++) seg[j].setAttribute("aria-pressed", seg[j] === this ? "true" : "false");
+          renderFormulaTable();
+        });
+      }
 
-      $("resetDemand").addEventListener("click", function () {
-        state.demand = LAUNDRY_DEMAND.slice();
-        var boxes = $("weekInputs").querySelectorAll("input");
-        for (var i = 0; i < boxes.length; i++) boxes[i].value = state.demand[i];
-        renderAll();
+      // Remember what the student typed for each cell.
+      $("formulaBody").addEventListener("input", function (e) {
+        var cell = e.target.getAttribute("data-cell");
+        if (!cell) return;
+        typed[current][cell] = e.target.value;
+        var res = $("res-" + cell);
+        if (res) res.innerHTML = "";
       });
 
-      $("prevBtn").addEventListener("click", function () { goStep(state.step - 1); });
-      $("nextBtn").addEventListener("click", function () {
-        if (state.step === TOTAL_STEPS) showPart(2); else goStep(state.step + 1);
+      // Copy buttons (both activities).
+      document.addEventListener("click", function (e) {
+        var btn = e.target.closest ? e.target.closest("button.copy") : null;
+        if (btn) copyText(btn.getAttribute("data-copy"), btn);
+      });
+
+      $("checkA").addEventListener("click", checkActivity2);
+      $("showA").addEventListener("click", function () {
+        var t = $("formulaTable");
+        var showing = t.classList.contains("answers-on");
+        t.classList.toggle("answers-on", !showing);
+        t.classList.toggle("answers-off", showing);
+        this.textContent = showing ? "Show the answers" : "Hide the answers";
       });
 
       $("tab1").addEventListener("click", function () { showPart(1); });
       $("tab2").addEventListener("click", function () { showPart(2); });
-
-      $("checkBtn").addEventListener("click", checkDish);
-      $("workBtn").addEventListener("click", showDishWork);
 
       var fileInput = $("fileInput"), drop = $("dropZone");
       fileInput.addEventListener("change", function () { if (this.files[0]) readFile(this.files[0]); });
@@ -978,13 +666,9 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
         if (f) readFile(f);
       });
       $("exampleBtn").addEventListener("click", function () {
-        loadText($("example-csv").textContent);
-        showMsg("Example loaded: Team 1 from the lesson answer sheet. Your own file works the same way.", false);
+        loadText($("example-csv").textContent, "Example loaded: Team 1 from the lesson answer sheet.");
       });
-      $("teamSelect").addEventListener("change", renderTeamSection);
-
-      goStep(1);
-      renderAll();
+      $("teamSelect").addEventListener("change", renderTeamTable);
     }
 
     init();
