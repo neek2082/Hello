@@ -226,6 +226,14 @@ td.val { font-weight: 700; color: var(--heading); white-space: nowrap; }
         </div></div>
         <div class="scroll"><table id="resultTable"></table></div>
       </section>
+
+      <section class="step" id="graphSec" aria-labelledby="b4" hidden>
+        <div class="step-head"><div class="num">3</div><div>
+          <h2 id="b4">Ordering and stock each week</h2>
+          <p>For each business: the cases ordered each week, and the stock on hand at the end of each week.</p>
+        </div></div>
+        <div class="charts" id="bizCharts"></div>
+      </section>
     </div>
   </main>
 
@@ -620,6 +628,40 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       return out;
     }
 
+    /* One chart per business: cases ordered and stock on hand, week by week. */
+    function renderBizCharts(team) {
+      var lastWeek = 0;
+      team.weeks.forEach(function (w) { if (w.week > lastWeek) lastWeek = w.week; });
+      var N = Math.max(20, lastWeek);
+      var html = "";
+      ROLES.forEach(function (rn) {
+        html += '<div class="chart-card"><h4>' + rn + '</h4>' +
+          '<div class="chart-box"><svg id="g_' + rn + '" viewBox="0 0 640 300" role="img" aria-label="Ordering and stock for ' + rn + '"></svg></div>' +
+          '<div class="legend"><span style="--c:var(--r2)">Ordered each week</span><span style="--c:var(--r1)">Stock on hand each week</span></div></div>';
+      });
+      $("bizCharts").innerHTML = html;
+      ROLES.forEach(function (rn) {
+        var ord = team.weeks.map(function (w) { return [w.week, w.roles[rn].ordered]; });
+        var stk = team.weeks.map(function (w) { return [w.week, w.roles[rn].stock]; });
+        var yMax = 0;
+        ord.concat(stk).forEach(function (pt) { if (pt[1] > yMax) yMax = pt[1]; });
+        var step = niceStep(yMax);
+        var y1 = Math.max(step, Math.ceil(yMax / step) * step);
+        var yTicks = [];
+        for (var v = 0; v <= y1; v += step) yTicks.push(v);
+        var xTicks = [];
+        for (var t = 0; t <= N; t += 4) xTicks.push(t);
+        drawChart($("g_" + rn), {
+          x0: 0, x1: N, y1: y1, yTicks: yTicks, xTicks: xTicks,
+          xLabel: "Week", yLabel: "Cases",
+          series: [
+            { points: stk, color: "r1", width: 3.5 },
+            { points: ord, color: "r2", width: 2.5 }
+          ]
+        });
+      });
+    }
+
     function renderTeam() {
       if (!state.teams) return;
       var team = state.teams[Number($("teamSelect").value) || 0];
@@ -632,6 +674,8 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
         ROLES.map(function (rn) { return '<td class="num-cell val">' + fmt(m[rn].turnover, 2) + "</td>"; }).join("") + "</tr>";
       $("resultTable").innerHTML = html + "</tbody>";
       $("resultSec").hidden = false;
+      $("graphSec").hidden = false;
+      renderBizCharts(team);
     }
 
     /* Reads the Beer Game results CSV (the same columns as the Activity 4 sheet). */
@@ -668,8 +712,8 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       var cols = {};
       for (var k = 0; k < ROLES.length; k++) {
         var rn = ROLES[k];
-        cols[rn] = { shipped: col(rn + " shipped"), stock: col(rn + " stock"), owed: col(rn + " owed") };
-        if (cols[rn].shipped < 0 || cols[rn].stock < 0 || cols[rn].owed < 0) return null;
+        cols[rn] = { shipped: col(rn + " shipped"), ordered: col(rn + " ordered"), stock: col(rn + " stock"), owed: col(rn + " owed") };
+        if (cols[rn].shipped < 0 || cols[rn].ordered < 0 || cols[rn].stock < 0 || cols[rn].owed < 0) return null;
       }
       var byTeam = {}, names = [];
       for (var i = 1; i < rows.length; i++) {
@@ -680,7 +724,7 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
         var w = { week: num(row[iWeek]), roles: {} };
         for (var j = 0; j < ROLES.length; j++) {
           var rr = ROLES[j], c = cols[rr];
-          w.roles[rr] = { shipped: num(row[c.shipped]), stock: num(row[c.stock]), owed: num(row[c.owed]) };
+          w.roles[rr] = { shipped: num(row[c.shipped]), ordered: num(row[c.ordered]), stock: num(row[c.stock]), owed: num(row[c.owed]) };
         }
         byTeam[name].push(w);
       }
@@ -703,6 +747,7 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       if (!parsed) {
         state.teams = null;
         $("resultSec").hidden = true;
+        $("graphSec").hidden = true;
         $("teamPick").hidden = true;
         showMsg("That file doesn't look like a Beer Game results file. Use the \"Download my team's results (CSV)\" button on the Beer Game 2 results page, then try again.", true);
         return;
