@@ -79,6 +79,10 @@
   service level and inventory turnover for each business (turnover uses shipped cases). Plain HTML/CSS/JS, no
   libraries, nothing saved online. Its download `tools/eoq-activity2-blank.xlsx` is a blank Activity 2 sheet
   (inputs and formulas set up, demand cells empty), built with openpyxl and checked by recalculating in LibreOffice.
+- `tools/kanban-animation.html`: "Kanban Animation", a single-file animation of an electronic kanban system.
+  Four products each have 3 to 5 boxes; empty boxes light up on a dashboard in a separate replenishment room
+  (green: no top-up, yellow: refill when free, red: refill now). The team refills up to 2 boxes per trip.
+  Own blue look, shared header and light/dark switch, nothing saved online.
 - `tools/warehouse-picking-agent/`: two single-file order-picking tools (no AI, all maths in the page,
   one file each so they can be pasted into other platforms). `picking-route-planner.html` compares
   discrete picking (one trip per order) with batch picking (one combined trip); `zone-picking-planner.html`
