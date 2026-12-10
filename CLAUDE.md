@@ -71,6 +71,11 @@
   codes like Stock-up. Uses the Firebase JavaScript library and its own project (`small-talk-gilppg`);
   setup steps and rules are in the course project's `brand-wars-setup.txt`.
 
+- `tools/eoq-lesson.html`: "How Much to Order (EOQ)", a single-file lesson page (own blue look, shared header
+  and theme). Part 1 walks students through EOQ step by step (Activity 2 numbers, with a slider and a
+  "your turn" check on Dishwashing Liquid). Part 2 takes the Beer Game 2 results CSV ("Download my team's
+  results") and shows each business's sales, weeks filled, service level, average stock, turnover and cost,
+  as in the Activity 4 answer sheet. Plain HTML/CSS/JS, no libraries, nothing saved online.
 - `tools/warehouse-picking-agent/`: two single-file order-picking tools (no AI, all maths in the page,
   one file each so they can be pasted into other platforms). `picking-route-planner.html` compares
   discrete picking (one trip per order) with batch picking (one combined trip); `zone-picking-planner.html`
