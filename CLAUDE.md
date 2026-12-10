@@ -72,11 +72,13 @@
   setup steps and rules are in the course project's `brand-wars-setup.txt`.
 
 - `tools/eoq-lesson.html`: "EOQ Excel Helper", a single-file page for the EOQ lesson (own blue look, shared
-  header and theme). Students already have the lesson notes, so it only helps with Excel: Activity 2 lists the
-  formula for each cell of the sheet (row 17 Laundry Detergent, row 18 Dishwashing Liquid), with copy buttons,
-  a box to type the Excel result, and a check. Activity 4 lists the formulas for the Beer Game 2 results sheet
-  and can compare them with an uploaded "Download my team's results" CSV. Plain HTML/CSS/JS, no libraries,
-  nothing saved online.
+  header and theme). Students already have the lesson notes, so it only helps with Excel. Activity 2: the
+  student types the service level, costs, lead times and 12 demand numbers for each product (week, day or
+  month), and the page works out every result, with the Excel formula and cell to paste, and two graphs per
+  product (continuous and periodic review). Activity 4: uploads the "Download my team's results" CSV and shows
+  service level and inventory turnover for each business (turnover uses shipped cases). Plain HTML/CSS/JS, no
+  libraries, nothing saved online. Its download `tools/eoq-activity2-blank.xlsx` is a blank Activity 2 sheet
+  (inputs and formulas set up, demand cells empty), built with openpyxl and checked by recalculating in LibreOffice.
 - `tools/warehouse-picking-agent/`: two single-file order-picking tools (no AI, all maths in the page,
   one file each so they can be pasted into other platforms). `picking-route-planner.html` compares
   discrete picking (one trip per order) with batch picking (one combined trip); `zone-picking-planner.html`
