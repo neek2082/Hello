@@ -210,6 +210,9 @@
   .qrFull .inner{background:#fff;border-radius:18px;padding:18px 22px;text-align:center;max-width:96vw;max-height:96vh;overflow:auto}
   .qrFull h2{margin:0 0 4px;color:var(--navy);font-size:24px}
   .qrFull .code{margin:4px 0 0}
+  .qrFull .inner.chartView{text-align:left;width:min(980px,96vw);position:relative}
+  .chartView .closeX{position:absolute;right:12px;top:12px}
+  .chartView table{font-size:13px}
 
   /* results */
   .scorecard{text-align:center}
@@ -1098,6 +1101,7 @@ function teacherRender(code, g){
     }
     home(); status("The game was deleted.");
   };
+  app.querySelectorAll("[data-chart]").forEach(b => b.onclick = () => showTeamChart(b.dataset.chart.slice(1), teams[b.dataset.chart]));
   app.querySelectorAll("[data-start]").forEach(b => b.onclick = () => {
     if (!confirm("Start Team " + b.dataset.start.slice(1) + " now? The computer runs every business that has no player.")) return;
     tryStart(Online, `games/${code}/teams/${b.dataset.start}`, m, true);
@@ -1113,6 +1117,31 @@ function teacherRender(code, g){
 }
 
 // A big QR code over the whole screen, for the projector. Tap anywhere to close.
+// One team's "Orders week by week" chart over the whole screen, for the class debrief. Tap Close or outside to close.
+function showTeamChart(n, t){
+  const old = document.querySelector(".qrFull"); if (old) old.remove();
+  if (!t || !t.history) return;
+  const s = seriesFrom(t), e = entryFor(t, "t" + n, "Team " + n);
+  const peaks = ROLES.map(r => Math.max(...s.orders[r.key])), top = Math.max(...peaks);
+  const d = document.createElement("div");
+  d.className = "qrFull";
+  d.innerHTML = `<div class="inner chartView">
+    <button class="ghost small closeX">✕ Close</button>
+    <h2>Team ${n} – orders week by week</h2>
+    <p class="muted" style="margin:0 0 6px">${esc(teamText(Object.assign({}, e, {label: ""})))} ·
+      ${t.status === "done" ? "finished" : "week " + t.week + " of " + t.weeks + " (so far)"} · team cost <b>${money(e.cost)}</b></p>
+    <div class="legend"><span class="key demand">Shoppers</span>${ROLES.map(r => `<span class="key" style="--c:var(--s-${r.key})">${r.name}: ${money(e.roles[r.key])}</span>`).join("")}</div>
+    <div class="chart" id="teamChart"></div>
+    <p style="margin:10px 0 4px">Shoppers never wanted more than 8 cases a week, but the biggest single order was <b>${top} cases</b>, placed by the ${ROLES[peaks.indexOf(top)].name}.</p>
+    <details><summary>Show as a table</summary><div class="scroll"><table>
+      <thead><tr><th>Week</th><th>Shoppers</th>${ROLES.map(r => `<th>${r.name}</th>`).join("")}</tr></thead>
+      <tbody>${s.weeks.map((w, i) => `<tr><td>${w}</td><td>${s.demand[i]}</td>${ROLES.map(r => `<td>${s.orders[r.key][i]}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>
+  </div>`;
+  d.onclick = ev => { if (ev.target === d || ev.target.closest(".closeX")) d.remove(); };
+  document.body.appendChild(d);
+  drawChart(s, d.querySelector("#teamChart"));
+}
+
 function showQrBig(code){
   const old = document.querySelector(".qrFull"); if (old) old.remove();
   const px = Math.max(220, Math.min(window.innerHeight - 260, window.innerWidth - 80, 640));
@@ -1149,6 +1178,7 @@ function teamCard(g, k){
     <ul class="seats">${ROLES.map(seat).join("")}</ul>
     ${t.state && st !== "lobby" ? `<p class="muted" style="margin:0">Team cost ${st === "done" ? "" : "so far "}<b>${money(teamCost(t.state))}</b></p>` : ""}
     ${st === "lobby" && taken > 0 && taken < ROLES.length ? `<button class="small" data-start="${k}" style="margin-top:8px">▶ Start now with computer players</button>` : ""}
+    ${(t.history && Object.keys(t.history).length) && st !== "lobby" ? `<button class="${st === "done" ? "small" : "ghost small"}" data-chart="${k}" style="margin-top:8px">📈 ${st === "done" ? "Show chart" : "Chart so far"}</button>` : ""}
     ${st === "lobby" && !taken ? `<p class="muted" style="margin:8px 0 0">The <b>Start now</b> button appears here once a student takes a seat in this team.</p>` : ""}
   </div>`;
 }
@@ -1522,8 +1552,8 @@ function renderResults(ctx){
 }
 
 // Line chart of orders per week: one line per business, plus shoppers' demand as a dashed line.
-function drawChart(s){
-  const box = $("#chart"); if (!box || !s.weeks.length) return;
+function drawChart(s, box){
+  box = box || $("#chart"); if (!box || !s.weeks.length) return;
   const W = Math.max(280, box.clientWidth), H = W < 500 ? 220 : 280;
   const m = {l: 36, r: 12, t: 12, b: 28}, iw = W - m.l - m.r, ih = H - m.t - m.b;
   let all = s.demand.slice(); ROLES.forEach(r => all = all.concat(s.orders[r.key]));
