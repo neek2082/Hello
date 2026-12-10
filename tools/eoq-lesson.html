@@ -27,6 +27,8 @@
   --focus-ring: #5aa2e8;
   --r1: #0b3a75;
   --r2: #3d8fe0;
+  --r3: #5aa2e8;
+  --r4: #6b7f99;
   --ref: #4f6582;
   --good: #0b6b4a;
   --bad: #8a3b12;
@@ -49,6 +51,8 @@
   --focus-ring: #8cc0f5;
   --r1: #e6eef9;
   --r2: #5aa2e8;
+  --r3: #8cc0f5;
+  --r4: #a9bbd3;
   --ref: #a9bbd3;
   --good: #7fd6b0;
   --bad: #f5b98f;
@@ -448,7 +452,7 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       });
       cfg.series.forEach(function (se) {
         var dd = se.points.map(function (pt, i) { return (i ? "L" : "M") + X(pt[0]).toFixed(1) + " " + Y(pt[1]).toFixed(1); }).join(" ");
-        s += '<path d="' + dd + '" fill="none" stroke-width="' + (se.width || 3) + '" stroke-linejoin="round" stroke-linecap="round" style="stroke:var(--' + se.color + ')"' + (se.dash ? ' stroke-dasharray="7 5"' : "") + '/>';
+        s += '<path d="' + dd + '" fill="none" stroke-width="' + (se.width || 3) + '" stroke-linejoin="round" stroke-linecap="round" style="stroke:var(--' + se.color + ')"' + (se.dash ? ' stroke-dasharray="' + (se.dash === true ? "7 5" : se.dash) + '"' : "") + '/>';
       });
       svg.innerHTML = s;
     }
@@ -628,38 +632,50 @@ Team 1,20,8,Nic,8,8,8,10,0,10.00,Computer,9,11,8,11,0,11.00,Computer,19,7,7,0,6,
       return out;
     }
 
-    /* One chart per business: cases ordered and stock on hand, week by week. */
+    /* Two charts, each with all four businesses: cases ordered each week, and stock on hand each week. */
+    var BIZ = [
+      { name: "Retailer",    color: "r1", width: 3.5, dash: null,  legend: "" },
+      { name: "Wholesaler",  color: "r2", width: 3,   dash: "9 5", legend: "dash" },
+      { name: "Distributor", color: "r3", width: 3,   dash: "2 5", legend: "dot" },
+      { name: "Factory",     color: "r4", width: 2,   dash: null,  legend: "" }
+    ];
     function renderBizCharts(team) {
       var lastWeek = 0;
       team.weeks.forEach(function (w) { if (w.week > lastWeek) lastWeek = w.week; });
       var N = Math.max(20, lastWeek);
-      var html = "";
-      ROLES.forEach(function (rn) {
-        html += '<div class="chart-card"><h4>' + rn + '</h4>' +
-          '<div class="chart-box"><svg id="g_' + rn + '" viewBox="0 0 640 300" role="img" aria-label="Ordering and stock for ' + rn + '"></svg></div>' +
-          '<div class="legend"><span style="--c:var(--r2)">Ordered each week</span><span style="--c:var(--r1)">Stock on hand each week</span></div></div>';
-      });
-      $("bizCharts").innerHTML = html;
-      ROLES.forEach(function (rn) {
-        var ord = team.weeks.map(function (w) { return [w.week, w.roles[rn].ordered]; });
-        var stk = team.weeks.map(function (w) { return [w.week, w.roles[rn].stock]; });
+      var legendHtml = BIZ.map(function (b) {
+        return '<span class="' + b.legend + '" style="--c:var(--' + b.color + ')">' + b.name + "</span>";
+      }).join("");
+      $("bizCharts").innerHTML =
+        '<div class="chart-card"><h4>Cases ordered each week</h4>' +
+          '<div class="chart-box"><svg id="g_order" viewBox="0 0 640 300" role="img" aria-label="Cases ordered each week, all four businesses"></svg></div>' +
+          '<div class="legend">' + legendHtml + "</div></div>" +
+        '<div class="chart-card"><h4>Stock on hand each week</h4>' +
+          '<div class="chart-box"><svg id="g_stock" viewBox="0 0 640 300" role="img" aria-label="Stock on hand each week, all four businesses"></svg></div>' +
+          '<div class="legend">' + legendHtml + "</div></div>";
+
+      function drawBoth(svgId, field) {
+        var series = BIZ.map(function (b) {
+          return {
+            points: team.weeks.map(function (w) { return [w.week, w.roles[b.name][field]]; }),
+            color: b.color, width: b.width, dash: b.dash
+          };
+        });
         var yMax = 0;
-        ord.concat(stk).forEach(function (pt) { if (pt[1] > yMax) yMax = pt[1]; });
+        series.forEach(function (se) { se.points.forEach(function (pt) { if (pt[1] > yMax) yMax = pt[1]; }); });
         var step = niceStep(yMax);
         var y1 = Math.max(step, Math.ceil(yMax / step) * step);
         var yTicks = [];
         for (var v = 0; v <= y1; v += step) yTicks.push(v);
         var xTicks = [];
         for (var t = 0; t <= N; t += 4) xTicks.push(t);
-        drawChart($("g_" + rn), {
+        drawChart($(svgId), {
           x0: 0, x1: N, y1: y1, yTicks: yTicks, xTicks: xTicks,
-          xLabel: "Week", yLabel: "Cases",
-          series: [
-            { points: stk, color: "r1", width: 3.5 },
-            { points: ord, color: "r2", width: 2.5 }
-          ]
+          xLabel: "Week", yLabel: "Cases", series: series
         });
-      });
+      }
+      drawBoth("g_order", "ordered");
+      drawBoth("g_stock", "stock");
     }
 
     function renderTeam() {
